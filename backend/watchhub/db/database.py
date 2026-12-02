@@ -24,6 +24,7 @@ class Database:
         self._write_conn: aiosqlite.Connection | None = None
         self._read_conn: aiosqlite.Connection | None = None
         self._write_lock = asyncio.Lock()
+        self._read_lock = asyncio.Lock()
 
     async def _configure_connection(
         self, conn: aiosqlite.Connection, *, read_only: bool = False
@@ -142,8 +143,9 @@ class Database:
                 return await cursor.fetchone()
 
         _, read_conn = self._require_connected()
-        async with read_conn.execute(sql, tuple(params)) as cursor:
-            return await cursor.fetchone()
+        async with self._read_lock:
+            async with read_conn.execute(sql, tuple(params)) as cursor:
+                return await cursor.fetchone()
 
     async def fetchall(
         self, sql: str, params: Iterable[Any] = ()
@@ -155,5 +157,6 @@ class Database:
                 return list(await cursor.fetchall())
 
         _, read_conn = self._require_connected()
-        async with read_conn.execute(sql, tuple(params)) as cursor:
-            return list(await cursor.fetchall())
+        async with self._read_lock:
+            async with read_conn.execute(sql, tuple(params)) as cursor:
+                return list(await cursor.fetchall())

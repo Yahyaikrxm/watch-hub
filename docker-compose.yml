@@ -1,0 +1,61 @@
+services:
+  watch-core:
+    container_name: watch-core
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend-base
+    image: watch-hub:latest
+    user: "1000:1000"
+    network_mode: "host"
+    restart: unless-stopped
+    env_file: .env
+    command:
+      - uvicorn
+      - watchhub.core.app:create_core_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "3000"
+    volumes:
+      - /mnt/external_hdd/movies:/media/movies
+      - /mnt/external_hdd/shows:/media/shows
+      - /mnt/external_hdd/watch-hub-cache:/cache
+      - /mnt/external_hdd/watch-hub-data:/data
+      - /mnt/external_hdd/jellyfin/config/data:/jellyfin_data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  watch-fastplay:
+    container_name: watch-fastplay
+    image: watch-hub:latest
+    depends_on:
+      - watch-core
+    user: "1000:1000"
+    network_mode: "host"
+    restart: unless-stopped
+    env_file: .env
+    command:
+      - uvicorn
+      - watchhub.fastplay.app:create_fastplay_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8899"
+    volumes:
+      - /mnt/external_hdd/movies:/media/movies:ro
+      - /mnt/external_hdd/shows:/media/shows:ro
+      - /mnt/external_hdd/watch-hub-cache:/cache
+      - /mnt/external_hdd/watch-hub-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8899/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

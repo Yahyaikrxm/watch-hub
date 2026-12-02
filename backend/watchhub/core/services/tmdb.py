@@ -262,98 +262,99 @@ async def upsert_media_item(
     media_type = str(item["media_type"])
     tmdb_id = int(item["tmdb_id"])
 
-    existing = await db.fetchone(
-        "SELECT id, in_watchlist, watchlist_source, letterboxd_users FROM media_items WHERE media_type = ? AND tmdb_id = ?",
-        (media_type, tmdb_id),
-    )
-
-    if in_watchlist is None:
-        eff_watchlist = int(existing["in_watchlist"]) if existing is not None else 0
-    else:
-        eff_watchlist = 1 if in_watchlist else 0
-
-    if watchlist_source is None:
-        eff_source = existing["watchlist_source"] if existing is not None else None
-    else:
-        eff_source = watchlist_source
-
-    if letterboxd_users is None:
-        eff_users_json = (
-            str(existing["letterboxd_users"])
-            if existing is not None and existing["letterboxd_users"]
-            else "[]"
+    async with db.transaction():
+        existing = await db.fetchone(
+            "SELECT id, in_watchlist, watchlist_source, letterboxd_users FROM media_items WHERE media_type = ? AND tmdb_id = ?",
+            (media_type, tmdb_id),
         )
-    else:
-        eff_users_json = json.dumps(sorted(set(letterboxd_users)))
 
-    await db.execute(
-        """
-        INSERT INTO media_items (
-            media_type, tmdb_id, imdb_id, title, original_title, original_language,
-            year, release_date, runtime_minutes, overview, poster_path, backdrop_path,
-            vote_average, status, num_seasons, num_episodes,
-            streaming_available, streaming_checked_at,
-            in_watchlist, watchlist_source, letterboxd_users, added_at, updated_at
+        if in_watchlist is None:
+            eff_watchlist = int(existing["in_watchlist"]) if existing is not None else 0
+        else:
+            eff_watchlist = 1 if in_watchlist else 0
+
+        if watchlist_source is None:
+            eff_source = existing["watchlist_source"] if existing is not None else None
+        else:
+            eff_source = watchlist_source
+
+        if letterboxd_users is None:
+            eff_users_json = (
+                str(existing["letterboxd_users"])
+                if existing is not None and existing["letterboxd_users"]
+                else "[]"
+            )
+        else:
+            eff_users_json = json.dumps(sorted(set(letterboxd_users)))
+
+        await db.execute(
+            """
+            INSERT INTO media_items (
+                media_type, tmdb_id, imdb_id, title, original_title, original_language,
+                year, release_date, runtime_minutes, overview, poster_path, backdrop_path,
+                vote_average, status, num_seasons, num_episodes,
+                streaming_available, streaming_checked_at,
+                in_watchlist, watchlist_source, letterboxd_users, added_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(media_type, tmdb_id) DO UPDATE SET
+                imdb_id = COALESCE(excluded.imdb_id, media_items.imdb_id),
+                title = excluded.title,
+                original_title = COALESCE(excluded.original_title, media_items.original_title),
+                original_language = COALESCE(excluded.original_language, media_items.original_language),
+                year = COALESCE(excluded.year, media_items.year),
+                release_date = COALESCE(excluded.release_date, media_items.release_date),
+                runtime_minutes = COALESCE(excluded.runtime_minutes, media_items.runtime_minutes),
+                overview = COALESCE(excluded.overview, media_items.overview),
+                poster_path = COALESCE(excluded.poster_path, media_items.poster_path),
+                backdrop_path = COALESCE(excluded.backdrop_path, media_items.backdrop_path),
+                vote_average = COALESCE(excluded.vote_average, media_items.vote_average),
+                status = COALESCE(excluded.status, media_items.status),
+                num_seasons = COALESCE(excluded.num_seasons, media_items.num_seasons),
+                num_episodes = COALESCE(excluded.num_episodes, media_items.num_episodes),
+                streaming_available = CASE
+                    WHEN excluded.streaming_checked_at IS NOT NULL THEN excluded.streaming_available
+                    ELSE media_items.streaming_available
+                END,
+                streaming_checked_at = COALESCE(excluded.streaming_checked_at, media_items.streaming_checked_at),
+                in_watchlist = excluded.in_watchlist,
+                watchlist_source = excluded.watchlist_source,
+                letterboxd_users = excluded.letterboxd_users,
+                updated_at = excluded.updated_at
+            """,
+            (
+                media_type,
+                tmdb_id,
+                item.get("imdb_id"),
+                item["title"],
+                item.get("original_title"),
+                item.get("original_language"),
+                item.get("year"),
+                item.get("release_date"),
+                item.get("runtime_minutes"),
+                item.get("overview"),
+                item.get("poster_path"),
+                item.get("backdrop_path"),
+                item.get("vote_average"),
+                item.get("status"),
+                item.get("num_seasons"),
+                item.get("num_episodes"),
+                1 if item.get("streaming_available") else 0,
+                item.get("streaming_checked_at"),
+                eff_watchlist,
+                eff_source,
+                eff_users_json,
+                now,
+                now,
+            ),
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(media_type, tmdb_id) DO UPDATE SET
-            imdb_id = COALESCE(excluded.imdb_id, media_items.imdb_id),
-            title = excluded.title,
-            original_title = COALESCE(excluded.original_title, media_items.original_title),
-            original_language = COALESCE(excluded.original_language, media_items.original_language),
-            year = COALESCE(excluded.year, media_items.year),
-            release_date = COALESCE(excluded.release_date, media_items.release_date),
-            runtime_minutes = COALESCE(excluded.runtime_minutes, media_items.runtime_minutes),
-            overview = COALESCE(excluded.overview, media_items.overview),
-            poster_path = COALESCE(excluded.poster_path, media_items.poster_path),
-            backdrop_path = COALESCE(excluded.backdrop_path, media_items.backdrop_path),
-            vote_average = COALESCE(excluded.vote_average, media_items.vote_average),
-            status = COALESCE(excluded.status, media_items.status),
-            num_seasons = COALESCE(excluded.num_seasons, media_items.num_seasons),
-            num_episodes = COALESCE(excluded.num_episodes, media_items.num_episodes),
-            streaming_available = CASE
-                WHEN excluded.streaming_checked_at IS NOT NULL THEN excluded.streaming_available
-                ELSE media_items.streaming_available
-            END,
-            streaming_checked_at = COALESCE(excluded.streaming_checked_at, media_items.streaming_checked_at),
-            in_watchlist = excluded.in_watchlist,
-            watchlist_source = excluded.watchlist_source,
-            letterboxd_users = excluded.letterboxd_users,
-            updated_at = excluded.updated_at
-        """,
-        (
-            media_type,
-            tmdb_id,
-            item.get("imdb_id"),
-            item["title"],
-            item.get("original_title"),
-            item.get("original_language"),
-            item.get("year"),
-            item.get("release_date"),
-            item.get("runtime_minutes"),
-            item.get("overview"),
-            item.get("poster_path"),
-            item.get("backdrop_path"),
-            item.get("vote_average"),
-            item.get("status"),
-            item.get("num_seasons"),
-            item.get("num_episodes"),
-            1 if item.get("streaming_available") else 0,
-            item.get("streaming_checked_at"),
-            eff_watchlist,
-            eff_source,
-            eff_users_json,
-            now,
-            now,
-        ),
-    )
 
-    row = await db.fetchone(
-        "SELECT id FROM media_items WHERE media_type = ? AND tmdb_id = ?",
-        (media_type, tmdb_id),
-    )
-    assert row is not None
-    return int(row["id"])
+        row = await db.fetchone(
+            "SELECT id FROM media_items WHERE media_type = ? AND tmdb_id = ?",
+            (media_type, tmdb_id),
+        )
+        assert row is not None
+        return int(row["id"])
 
 
 async def ensure_media_unit(
