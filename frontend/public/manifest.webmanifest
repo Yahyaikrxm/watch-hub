@@ -1,0 +1,17 @@
+{
+  "name": "Watch",
+  "short_name": "Watch",
+  "description": "Personal media library, stream selector, and Fast-Play cockpit",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0C0E",
+  "theme_color": "#0B0C0E",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

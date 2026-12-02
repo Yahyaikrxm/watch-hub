@@ -33,6 +33,7 @@ Strictly unprivileged (`UID 1000:1000`), no `docker.sock`, no Nextcloud shares, 
 ## Brand Commitments
 
 App name **Watch**, repo `Yahyaikrxm/watch-hub`. Phone-first native-feeling PWA (`mobile-native`, `apple-design`, `animate`) with full desktop layout.
+- Committed visual world (canon): Apple TV / Infuse Dark Glass — pure Apple HIG dark translucent glass & system accents executed at full craft fidelity alongside Apple TV and Infuse.
 
 ## Evidence on Hand
 
