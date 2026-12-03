@@ -1,32 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, useDragControls, type PanInfo } from "motion/react";
 import {
   Bookmark,
+  Check,
   ChevronDown,
   ChevronUp,
   Download,
   ExternalLink,
   Film,
-  HardDrive,
-  Sparkles,
   Trash2,
   Tv,
   X,
-  Zap,
 } from "lucide-react";
 import { api } from "../lib/api";
-import {
-  SPRING_DEFAULT,
-  SPRING_SHEET_FLICK,
-  TRANSITION_MODAL,
-} from "../lib/motion";
+import { SPRING_DEFAULT, SPRING_SHEET_FLICK } from "../lib/motion";
 import type {
   DownloadTask,
   MediaSummary,
   SeasonEpisode,
   SeasonMeta,
-  StorageState,
 } from "../lib/types";
 import { StreamPicker } from "./StreamPicker";
 import { useToast } from "./Toast";
@@ -85,38 +78,6 @@ function formatEta(seconds?: number | null): string {
   return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 }
 
-function StoragePill({ state }: { state: StorageState }) {
-  if (state === "downloaded") {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--color-ready-dl)]/15 text-[var(--color-ready-dl)] border border-[var(--color-ready-dl)]/35">
-        <HardDrive className="w-3 h-3" />
-        Local Video
-      </span>
-    );
-  }
-  if (state === "fast_cached") {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--color-ready-fast)]/15 text-[var(--color-ready-fast)] border border-[var(--color-ready-fast)]/35">
-        <Zap className="w-3 h-3" />
-        Fast-Play Cached
-      </span>
-    );
-  }
-  if (state === "strm") {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.08] text-[var(--color-ink-secondary)] border border-white/15">
-        <Film className="w-3 h-3" />
-        Stream Ready
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/[0.05] text-[var(--color-ink-tertiary)] border border-white/10">
-      No Stream Assigned
-    </span>
-  );
-}
-
 export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
   const isDesktop = useIsDesktop();
   const dragControls = useDragControls();
@@ -130,8 +91,9 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
     null,
   );
   const [overviewExpanded, setOverviewExpanded] = useState(false);
+  const [isOverviewTruncated, setIsOverviewTruncated] = useState(false);
+  const overviewRef = useRef<HTMLParagraphElement>(null);
 
-  // Lock background page scroll while sheet/modal is open
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -140,7 +102,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
     };
   }, []);
 
-  // Escape key closes sheet/modal
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -167,8 +128,21 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
   });
 
   const details = detailsQuery.data;
+  const displayOverview = details?.overview ?? media.overview;
 
-  // Build sorted Season 0..N list from TMDB details (or fallback to existing units)
+  // Measure actual DOM truncation so "Read more" never appears unless text actually overflows
+  useEffect(() => {
+    const el = overviewRef.current;
+    if (!el || overviewExpanded) return;
+    const check = () => {
+      setIsOverviewTruncated(el.scrollHeight > el.clientHeight + 2);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [displayOverview, overviewExpanded]);
+
   const seasons = useMemo<SeasonMeta[]>(() => {
     if (media.media_type !== "tv") return [];
     const fromDetails = details?.seasons ?? [];
@@ -186,7 +160,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
     }));
   }, [media.media_type, details]);
 
-  // Select default season cleanly (prefer Season >= 1, else Season 0)
   useEffect(() => {
     if (media.media_type !== "tv") return;
     if (selectedSeason !== null) return;
@@ -246,7 +219,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
       }));
   }, [media.media_type, seasonQuery.data, details, selectedSeason]);
 
-  // Select default episode inside chosen season
   useEffect(() => {
     if (media.media_type !== "tv") return;
     if (seasonEpisodes.length === 0) {
@@ -273,7 +245,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
     );
   }, [media.media_type, seasonEpisodes, selectedEpisode]);
 
-  // Clear stale delete confirmation when switching unit/episode
   const currentUnitId =
     media.media_type === "movie"
       ? activeMovieUnit?.id ?? null
@@ -282,11 +253,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
   useEffect(() => {
     setConfirmDeleteUnitId(null);
   }, [currentUnitId, activeSeasonNumber, selectedEpisode]);
-
-  const currentStorageState: StorageState =
-    media.media_type === "movie"
-      ? activeMovieUnit?.storage_state ?? media.storage_state
-      : activeTvEpisode?.storage_state ?? "none";
 
   const currentDownload: DownloadTask | null =
     media.media_type === "movie"
@@ -316,16 +282,6 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
     media.media_type === "movie"
       ? activeMovieUnit?.active_audio
       : activeTvEpisode?.active_audio;
-
-  const currentSourceBadge =
-    media.media_type === "movie"
-      ? activeMovieUnit?.active_source_badge
-      : activeTvEpisode?.active_source_badge;
-
-  const currentManualOverride =
-    media.media_type === "movie"
-      ? Boolean(activeMovieUnit?.manual_override)
-      : Boolean(activeTvEpisode?.manual_override);
 
   const currentInfuseUrl =
     media.media_type === "movie"
@@ -473,16 +429,21 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
   const displayYear = details?.year ?? media.year;
   const displayRuntime = details?.runtime_minutes ?? media.runtime_minutes;
   const displayRating = details?.vote_average ?? media.vote_average;
-  const displayOverview = details?.overview ?? media.overview;
   const displayBackdrop = details?.backdrop_path ?? media.backdrop_path;
   const displayPoster = details?.poster_path ?? media.poster_path;
   const inWatchlist = details?.in_watchlist ?? media.in_watchlist;
-  const letterboxdUsers =
-    details?.letterboxd_users ?? media.letterboxd_users ?? [];
 
   const targetSeason = media.media_type === "tv" ? activeSeasonNumber : 0;
   const targetEpisode =
     media.media_type === "tv" ? (activeTvEpisode?.episode ?? 1) : 0;
+
+  const specSummary = [
+    currentResolution === "2160p" ? "4K" : currentResolution,
+    currentHdr,
+    currentAudio,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <motion.div
@@ -494,16 +455,16 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-[var(--scrim-bg)] backdrop-blur-sm p-0 md:p-6"
+      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-[var(--scrim-bg)] p-0 md:p-6"
     >
       <motion.div
         onClick={(e) => e.stopPropagation()}
-        initial={isDesktop ? { opacity: 0, scale: 0.96 } : { y: "100%" }}
-        animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
-        exit={isDesktop ? { opacity: 0, scale: 0.96 } : { y: "100%" }}
+        initial={isDesktop ? { x: 40, opacity: 0 } : { y: "100%" }}
+        animate={isDesktop ? { x: 0, opacity: 1 } : { y: 0 }}
+        exit={isDesktop ? { x: 32, opacity: 0 } : { y: "100%" }}
         transition={
           isDesktop
-            ? TRANSITION_MODAL
+            ? SPRING_DEFAULT
             : {
                 y: SPRING_DEFAULT,
                 default: SPRING_SHEET_FLICK,
@@ -515,9 +476,9 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
         dragConstraints={{ top: 0, bottom: 0 }}
         dragElastic={{ top: 0.08, bottom: 0.45 }}
         onDragEnd={isDesktop ? undefined : handleSheetDragEnd}
-        className="w-full md:max-w-3xl max-h-[92dvh] md:max-h-[88dvh] flex flex-col rounded-t-3xl md:rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] shadow-2xl overflow-hidden"
+        className="w-full md:w-[560px] md:max-w-full max-h-[92dvh] md:max-h-full flex flex-col rounded-t-3xl md:rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] shadow-2xl overflow-hidden"
       >
-        {/* Mobile drag handle (non-scrolling drag zone so inner content scrolls freely) */}
+        {/* Mobile Drag Handle */}
         {!isDesktop && (
           <div
             onPointerDown={(e) => dragControls.start(e)}
@@ -527,33 +488,33 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
           </div>
         )}
 
-        {/* Scrollable Sheet Content */}
+        {/* Scrollable Sheet Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
-          {/* Hero Backdrop Header */}
-          <div className="relative overflow-hidden bg-[#101216]">
+          {/* Theatrical Backdrop Hero */}
+          <div className="relative overflow-hidden bg-[#070709]">
             {displayBackdrop && (
               <img
                 src={`https://image.tmdb.org/t/p/w1280${displayBackdrop}`}
                 alt=""
-                className="absolute inset-0 w-full h-full object-cover opacity-35"
+                className="absolute inset-0 w-full h-full object-cover opacity-55"
               />
             )}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[var(--color-surface)] via-[var(--color-surface)]/75 to-black/35"
+              className="absolute inset-0 bg-gradient-to-b from-black/15 via-[var(--color-surface)]/70 to-[var(--color-surface)]"
             />
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close detail dialog"
-              className="interactive-press absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full glass-chrome border border-[var(--glass-highlight)] flex items-center justify-center text-[var(--color-ink)] hover-surface"
+              className="interactive-press absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-full bg-black/65 border border-white/15 flex items-center justify-center text-[var(--color-ink)] hover-surface"
             >
               <X className="w-4 h-4" />
             </button>
 
-            <div className="relative z-10 px-4 sm:px-6 pt-5 pb-4 flex items-end gap-4">
-              <div className="w-20 sm:w-28 aspect-[2/3] shrink-0 rounded-xl overflow-hidden bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] shadow-xl">
+            <div className="relative z-10 px-5 sm:px-6 pt-10 pb-4 flex items-end gap-4">
+              <div className="w-20 sm:w-24 aspect-[2/3] shrink-0 rounded-lg overflow-hidden bg-[var(--color-surface-elevated)] border border-white/15 shadow-2xl">
                 {displayPoster ? (
                   <img
                     src={`https://image.tmdb.org/t/p/w342${displayPoster}`}
@@ -563,67 +524,44 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-[var(--color-ink-tertiary)]">
                     {media.media_type === "tv" ? (
-                      <Tv className="w-7 h-7" />
+                      <Tv className="w-6 h-6" />
                     ) : (
-                      <Film className="w-7 h-7" />
+                      <Film className="w-6 h-6" />
                     )}
                   </div>
                 )}
               </div>
 
-              <div className="min-w-0 flex-1 pr-8">
-                <h2 className="text-[20px] sm:text-[24px] font-semibold tracking-[-0.025em] text-[var(--color-ink)] leading-tight break-words">
+              <div className="min-w-0 flex-1 pr-6">
+                <h2 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-[var(--color-ink)] leading-tight truncate">
                   {displayTitle}
                 </h2>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--color-ink-secondary)] tabular-nums">
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--color-ink-secondary)] tabular-nums truncate">
                   {displayYear && <span>{displayYear}</span>}
-                  <span>·</span>
-                  <span>
-                    {media.media_type === "tv" ? "TV Series" : "Movie"}
-                  </span>
-                  {displayRuntime ? (
-                    <>
-                      <span>·</span>
-                      <span>{displayRuntime} min</span>
-                    </>
-                  ) : null}
+                  {displayRuntime ? <span>{displayRuntime} min</span> : null}
                   {displayRating ? (
-                    <>
-                      <span>·</span>
-                      <span>★ {Number(displayRating).toFixed(1)}</span>
-                    </>
+                    <span>★ {Number(displayRating).toFixed(1)}</span>
                   ) : null}
+                  {specSummary && <span>{specSummary}</span>}
                 </div>
-
-                {letterboxdUsers.length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {letterboxdUsers.map((user) => (
-                      <span
-                        key={user}
-                        className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/[0.08] text-[var(--color-ink-secondary)] border border-white/10"
-                      >
-                        @{user}
-                      </span>
-                    ))}
-                  </div>
-                )}
               </div>
             </div>
           </div>
 
-          <div className="px-4 sm:px-6 pt-3 flex flex-col gap-5">
-            {/* Overview */}
+          <div className="px-5 sm:px-6 pt-2 flex flex-col gap-5">
+            {/* Overview (Expand toggle rendered strictly if DOM text overflows 3 lines) */}
             {displayOverview && (
               <div>
                 <p
+                  ref={overviewRef}
                   className={`text-[14px] text-[var(--color-ink-secondary)] leading-relaxed ${
                     overviewExpanded ? "" : "line-clamp-3"
                   }`}
                 >
                   {displayOverview}
                 </p>
-                {displayOverview.length > 180 && (
+                {(isOverviewTruncated || overviewExpanded) && (
                   <button
                     type="button"
                     onClick={() => setOverviewExpanded((p) => !p)}
@@ -635,14 +573,154 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
               </div>
             )}
 
-            {/* TV Show Seasons (0 = Specials through N) & Episode Selector */}
+            {/* Primary & Orthogonal Actions */}
+            <div className="flex flex-wrap items-center gap-2">
+              {currentInfuseUrl ? (
+                <a
+                  href={currentInfuseUrl}
+                  rel="noopener noreferrer"
+                  className="interactive-press h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1.5 bg-[var(--color-accent)] text-[#0b0b0d]"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Play in Infuse
+                </a>
+              ) : null}
+
+              {isCurrentlyDownloading && currentDownload ? (
+                <button
+                  type="button"
+                  disabled={cancelDownloadMutation.isPending}
+                  onClick={() =>
+                    cancelDownloadMutation.mutate(currentDownload.id)
+                  }
+                  className="interactive-press h-10 px-4 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-danger)]/15 border border-[var(--color-danger)]/35 text-[var(--color-danger)] disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" />
+                  {cancelDownloadMutation.isPending
+                    ? "Cancelling…"
+                    : "Cancel Download"}
+                </button>
+              ) : !currentHasLocalVideo ? (
+                <button
+                  type="button"
+                  disabled={
+                    startDownloadMutation.isPending ||
+                    (media.media_type === "tv" && !activeTvEpisode)
+                  }
+                  onClick={() => startDownloadMutation.mutate()}
+                  className={`interactive-press h-10 px-4 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 disabled:opacity-50 ${
+                    !currentInfuseUrl
+                      ? "bg-[var(--color-accent)] text-[#0b0b0d] font-semibold"
+                      : "bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface"
+                  }`}
+                >
+                  <Download className="w-4 h-4" />
+                  {startDownloadMutation.isPending
+                    ? "Starting…"
+                    : "Download"}
+                </button>
+              ) : null}
+
+              {inWatchlist ? (
+                <button
+                  type="button"
+                  disabled={removeWatchlistMutation.isPending}
+                  onClick={() => removeWatchlistMutation.mutate()}
+                  className="interactive-press h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                >
+                  <Bookmark className="w-4 h-4 fill-[var(--color-accent)] text-[var(--color-accent)]" />
+                  {removeWatchlistMutation.isPending
+                    ? "Removing…"
+                    : "In Watchlist"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={addWatchlistMutation.isPending}
+                  onClick={() => addWatchlistMutation.mutate()}
+                  className="interactive-press h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                >
+                  <Bookmark className="w-4 h-4" />
+                  {addWatchlistMutation.isPending
+                    ? "Adding…"
+                    : "Add to Watchlist"}
+                </button>
+              )}
+
+              {currentHasLocalVideo &&
+                currentUnitId &&
+                (confirmDeleteUnitId === currentUnitId ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={deleteLocalMutation.isPending}
+                      onClick={() =>
+                        deleteLocalMutation.mutate(currentUnitId)
+                      }
+                      className="interactive-press h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-danger)] text-white disabled:opacity-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      {deleteLocalMutation.isPending
+                        ? "Deleting…"
+                        : "Confirm Delete"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteUnitId(null)}
+                      className="interactive-press h-10 px-3 rounded-xl text-[13px] font-medium bg-white/[0.06] text-[var(--color-ink-secondary)]"
+                    >
+                      Keep
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteUnitId(currentUnitId)}
+                    aria-label="Delete local video"
+                    className="interactive-press h-10 px-3.5 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.05] border border-[var(--glass-border)] text-[var(--color-ink-secondary)] hover:text-[var(--color-danger)]"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Downloaded
+                  </button>
+                ))}
+            </div>
+
+            {/* Active Download Progress Bar */}
+            {isCurrentlyDownloading && currentDownload && (
+              <div className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.07] p-3">
+                <div className="flex items-center justify-between gap-2 text-[12px] tabular-nums">
+                  <span className="font-medium text-[var(--color-ink)] capitalize truncate">
+                    {currentDownload.status}…{" "}
+                    {Math.round(currentDownload.progress_pct)}%
+                  </span>
+                  <span className="text-[var(--color-ink-secondary)] shrink-0">
+                    {formatSpeed(currentDownload.speed_bps)} · ETA{" "}
+                    {formatEta(currentDownload.eta_seconds)}
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300"
+                    style={{
+                      width: `${Math.min(100, Math.max(2, currentDownload.progress_pct))}%`,
+                    }}
+                  />
+                </div>
+                <div className="mt-1.5 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums">
+                  {formatBytes(currentDownload.downloaded_bytes)} /{" "}
+                  {formatBytes(currentDownload.total_bytes)}
+                </div>
+              </div>
+            )}
+
+            {/* TV Show Seasons (0 = Specials through N) & Episode Picker */}
             {media.media_type === "tv" && (
               <section aria-label="Seasons and episodes" className="flex flex-col gap-3">
                 {seasons.length > 0 && (
                   <div
                     role="tablist"
                     aria-label="Seasons"
-                    className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+                    className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-white/[0.07]"
                   >
                     {seasons.map((s) => {
                       const active = selectedSeason === s.season_number;
@@ -660,13 +738,19 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
                             setSelectedSeason(s.season_number);
                             setSelectedEpisode(null);
                           }}
-                          className={`interactive-press shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-medium border transition-colors ${
+                          className={`relative interactive-press shrink-0 pb-2.5 text-[13px] font-medium transition-colors ${
                             active
-                              ? "bg-[var(--color-accent)] border-[var(--color-accent)] text-white"
-                              : "bg-white/[0.05] border-[var(--glass-border)] text-[var(--color-ink-secondary)] hover-surface hover-text"
+                              ? "text-[var(--color-ink)]"
+                              : "text-[var(--color-ink-secondary)] hover-text"
                           }`}
                         >
                           {label}
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--color-accent)]"
+                            />
+                          )}
                         </button>
                       );
                     })}
@@ -674,13 +758,13 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
                 )}
 
                 {seasonQuery.isLoading ? (
-                  <div className="h-32 rounded-2xl skeleton-shimmer border border-white/[0.05]" />
+                  <div className="h-28 rounded-xl skeleton-shimmer" />
                 ) : seasonEpisodes.length === 0 ? (
-                  <div className="rounded-2xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] p-4 text-[13px] text-[var(--color-ink-secondary)]">
+                  <p className="text-[13px] text-[var(--color-ink-secondary)]">
                     No episode metadata available for this season yet.
-                  </div>
+                  </p>
                 ) : (
-                  <div className="max-h-56 overflow-y-auto overscroll-contain rounded-2xl bg-[#111318] border border-white/[0.08] divide-y divide-white/[0.06]">
+                  <div className="max-h-52 overflow-y-auto overscroll-contain rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06] divide-y divide-white/[0.05]">
                     {seasonEpisodes.map((ep) => {
                       const isSelected = activeTvEpisode?.episode === ep.episode;
                       const code = `S${String(ep.season).padStart(2, "0")}E${String(ep.episode).padStart(2, "0")}`;
@@ -700,48 +784,33 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
                           }`}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[12px] font-semibold text-[var(--color-accent)] tabular-nums shrink-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className={`text-[12px] font-semibold tabular-nums shrink-0 ${
+                                  isSelected
+                                    ? "text-[var(--color-accent)]"
+                                    : "text-[var(--color-ink-tertiary)]"
+                                }`}
+                              >
                                 {code}
                               </span>
                               <span className="text-[13px] font-medium text-[var(--color-ink)] truncate">
                                 {ep.episode_title || `Episode ${ep.episode}`}
                               </span>
                             </div>
-                            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums">
-                              {ep.air_date && <span>{ep.air_date}</span>}
-                              {ep.active_resolution && (
-                                <span>
-                                  {ep.active_resolution === "2160p"
-                                    ? "4K"
-                                    : ep.active_resolution}
-                                </span>
-                              )}
-                              {epDownloading && ep.active_download && (
-                                <span className="text-[var(--color-accent)]">
-                                  Downloading{" "}
-                                  {Math.round(ep.active_download.progress_pct)}%
-                                </span>
-                              )}
-                            </div>
+                            {epDownloading && ep.active_download && (
+                              <div className="mt-0.5 text-[11px] text-[var(--color-accent)] tabular-nums">
+                                Downloading {Math.round(ep.active_download.progress_pct)}%
+                              </div>
+                            )}
                           </div>
 
                           <div className="shrink-0">
                             {ep.has_local_video ? (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--color-ready-dl)]/15 text-[var(--color-ready-dl)] border border-[var(--color-ready-dl)]/35">
-                                DL
-                              </span>
-                            ) : ep.has_fast_cache ? (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--color-ready-fast)]/15 text-[var(--color-ready-fast)] border border-[var(--color-ready-fast)]/35">
-                                FAST
-                              </span>
-                            ) : ep.has_strm ? (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white/[0.08] text-[var(--color-ink-secondary)] border border-white/15">
-                                STRM
-                              </span>
+                              <Check className="w-4 h-4 text-[var(--color-accent)]" />
                             ) : (
-                              <span className="text-[11px] text-[var(--color-ink-tertiary)]">
-                                Select
+                              <span className="text-[12px] text-[var(--color-ink-tertiary)]">
+                                {isSelected ? "Selected" : ""}
                               </span>
                             )}
                           </div>
@@ -753,203 +822,28 @@ export function MediaDetailSheet({ media, onClose }: MediaDetailSheetProps) {
               </section>
             )}
 
-            {/* Active Stream / Storage Status Card + Orthogonal Action Bar */}
-            <section
-              aria-label="Playback and storage actions"
-              className="rounded-2xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] p-4 flex flex-col gap-3.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <StoragePill state={currentStorageState} />
-                  {media.media_type === "tv" && activeTvEpisode && (
-                    <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white/[0.06] text-[var(--color-ink)] tabular-nums">
-                      S{String(activeSeasonNumber).padStart(2, "0")}E
-                      {String(activeTvEpisode.episode).padStart(2, "0")}
-                    </span>
-                  )}
-                  {currentManualOverride && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--color-accent)]/15 text-[var(--color-accent)] border border-[var(--color-accent)]/30">
-                      <Sparkles className="w-3 h-3" />
-                      Manual Primary
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--color-ink-secondary)] tabular-nums">
-                  {currentResolution && (
-                    <span className="px-2 py-0.5 rounded bg-white/[0.05]">
-                      {currentResolution === "2160p" ? "4K" : currentResolution}
-                    </span>
-                  )}
-                  {currentHdr && (
-                    <span className="px-2 py-0.5 rounded bg-[var(--color-amber)]/15 text-[var(--color-amber)]">
-                      {currentHdr}
-                    </span>
-                  )}
-                  {currentAudio && (
-                    <span className="px-2 py-0.5 rounded bg-white/[0.05]">
-                      {currentAudio}
-                    </span>
-                  )}
-                  {currentSourceBadge && (
-                    <span className="px-2 py-0.5 rounded bg-white/[0.05]">
-                      {currentSourceBadge}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Active Download Progress Bar */}
-              {isCurrentlyDownloading && currentDownload && (
-                <div className="rounded-xl bg-[#101217] border border-white/[0.07] p-3">
-                  <div className="flex items-center justify-between gap-2 text-[12px] tabular-nums">
-                    <span className="font-medium text-[var(--color-ink)] capitalize">
-                      {currentDownload.status}…{" "}
-                      {Math.round(currentDownload.progress_pct)}%
-                    </span>
-                    <span className="text-[var(--color-ink-secondary)]">
-                      {formatSpeed(currentDownload.speed_bps)} · ETA{" "}
-                      {formatEta(currentDownload.eta_seconds)}
-                    </span>
-                  </div>
-                  <div className="mt-2 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300"
-                      style={{
-                        width: `${Math.min(100, Math.max(2, currentDownload.progress_pct))}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="mt-1.5 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums">
-                    {formatBytes(currentDownload.downloaded_bytes)} /{" "}
-                    {formatBytes(currentDownload.total_bytes)}
-                  </div>
-                </div>
-              )}
-
-              {/* Primary Action Controls */}
-              <div className="flex flex-wrap items-center gap-2">
-                {inWatchlist ? (
-                  <button
-                    type="button"
-                    disabled={removeWatchlistMutation.isPending}
-                    onClick={() => removeWatchlistMutation.mutate()}
-                    className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.08] border border-[var(--glass-highlight)] text-[var(--color-ink)] hover-surface disabled:opacity-50"
-                  >
-                    <Bookmark className="w-4 h-4 fill-[var(--color-accent)] text-[var(--color-accent)]" />
-                    {removeWatchlistMutation.isPending
-                      ? "Removing…"
-                      : "Remove from Watchlist"}
-                  </button>
+            {/* Streams Disclosure Header */}
+            <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-[var(--color-ink-secondary)]">
+                {media.media_type === "tv" && activeTvEpisode
+                  ? `Episode S${String(activeSeasonNumber).padStart(2, "0")}E${String(activeTvEpisode.episode).padStart(2, "0")} streams`
+                  : "Streams"}
+              </span>
+              <button
+                type="button"
+                aria-expanded={streamsExpanded}
+                onClick={() => setStreamsExpanded((prev) => !prev)}
+                className="interactive-press px-3 py-1.5 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface"
+              >
+                More Streams
+                {streamsExpanded ? (
+                  <ChevronUp className="w-4 h-4" />
                 ) : (
-                  <button
-                    type="button"
-                    disabled={addWatchlistMutation.isPending}
-                    onClick={() => addWatchlistMutation.mutate()}
-                    className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-accent)] text-white disabled:opacity-50"
-                  >
-                    <Bookmark className="w-4 h-4" />
-                    {addWatchlistMutation.isPending
-                      ? "Adding…"
-                      : "Add to Watchlist"}
-                  </button>
+                  <ChevronDown className="w-4 h-4" />
                 )}
+              </button>
+            </div>
 
-                {isCurrentlyDownloading && currentDownload ? (
-                  <button
-                    type="button"
-                    disabled={cancelDownloadMutation.isPending}
-                    onClick={() =>
-                      cancelDownloadMutation.mutate(currentDownload.id)
-                    }
-                    className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-danger)]/15 border border-[var(--color-danger)]/40 text-[var(--color-danger)] disabled:opacity-50"
-                  >
-                    <X className="w-4 h-4" />
-                    {cancelDownloadMutation.isPending
-                      ? "Cancelling…"
-                      : "Cancel Download"}
-                  </button>
-                ) : !currentHasLocalVideo ? (
-                  <button
-                    type="button"
-                    disabled={
-                      startDownloadMutation.isPending ||
-                      (media.media_type === "tv" && !activeTvEpisode)
-                    }
-                    onClick={() => startDownloadMutation.mutate()}
-                    className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.08] border border-[var(--glass-highlight)] text-[var(--color-ink)] hover-surface disabled:opacity-50"
-                  >
-                    <Download className="w-4 h-4" />
-                    {startDownloadMutation.isPending
-                      ? "Starting…"
-                      : "Download"}
-                  </button>
-                ) : null}
-
-                {currentHasLocalVideo &&
-                  currentUnitId &&
-                  (confirmDeleteUnitId === currentUnitId ? (
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={deleteLocalMutation.isPending}
-                        onClick={() =>
-                          deleteLocalMutation.mutate(currentUnitId)
-                        }
-                        className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-danger)] text-white disabled:opacity-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        {deleteLocalMutation.isPending
-                          ? "Deleting…"
-                          : "Confirm Delete"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteUnitId(null)}
-                        className="interactive-press min-h-[40px] px-3 py-2 rounded-xl text-[13px] font-medium bg-white/[0.06] text-[var(--color-ink-secondary)]"
-                      >
-                        Keep
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDeleteUnitId(currentUnitId)}
-                      className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-danger)]/12 border border-[var(--color-danger)]/35 text-[var(--color-danger)]"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Delete Local Video
-                    </button>
-                  ))}
-
-                {currentInfuseUrl && (
-                  <a
-                    href={currentInfuseUrl}
-                    rel="noopener noreferrer"
-                    className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface"
-                  >
-                    <ExternalLink className="w-4 h-4" />
-                    Play in Infuse
-                  </a>
-                )}
-
-                <button
-                  type="button"
-                  aria-expanded={streamsExpanded}
-                  onClick={() => setStreamsExpanded((prev) => !prev)}
-                  className="interactive-press min-h-[40px] px-3.5 py-2 rounded-xl text-[13px] font-medium inline-flex items-center gap-1.5 bg-white/[0.06] border border-[var(--glass-border)] text-[var(--color-ink)] hover-surface ml-auto"
-                >
-                  More Streams
-                  {streamsExpanded ? (
-                    <ChevronUp className="w-4 h-4" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-            </section>
-
-            {/* Expandable Ranked Stream Picker */}
             {streamsExpanded && (
               <StreamPicker
                 mediaType={media.media_type}

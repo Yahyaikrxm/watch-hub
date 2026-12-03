@@ -48,14 +48,14 @@ function formatRelativeTime(epochSeconds: number): string {
 }
 
 function downloadStatusClass(status: DownloadTask["status"]): string {
-  if (status === "completed") {
-    return "bg-[var(--color-ready-dl)]/15 text-[var(--color-ready-dl)] border-[var(--color-ready-dl)]/35";
-  }
   if (status === "failed") {
     return "bg-[var(--color-danger)]/15 text-[var(--color-danger)] border-[var(--color-danger)]/35";
   }
   if (status === "cancelled") {
-    return "bg-white/[0.06] text-[var(--color-ink-tertiary)] border-white/10";
+    return "bg-white/[0.04] text-[var(--color-ink-tertiary)] border-white/[0.08]";
+  }
+  if (status === "completed") {
+    return "bg-white/[0.07] text-[var(--color-ink)] border-white/[0.12]";
   }
   return "bg-[var(--color-accent)]/15 text-[var(--color-accent)] border-[var(--color-accent)]/35";
 }
@@ -111,13 +111,13 @@ export function ActivityView() {
   const events = data?.events ?? [];
 
   return (
-    <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] md:pt-6 pb-28 md:pb-12 flex flex-col gap-6 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="max-w-5xl w-full mx-auto px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] md:pt-5 pb-28 md:pb-14 flex flex-col gap-5 min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-white/[0.07]">
         <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-[var(--color-ink)]">
           Activity
         </h1>
         {!activityQuery.isLoading && (
-          <span className="text-[13px] text-[var(--color-ink-secondary)] tabular-nums">
+          <span className="text-[12px] text-[var(--color-ink-tertiary)] tabular-nums">
             {activeDownloads.length} downloading · {activeStreams.length} live{" "}
             {activeStreams.length === 1 ? "stream" : "streams"}
           </span>
@@ -143,14 +143,14 @@ export function ActivityView() {
           <button
             type="button"
             onClick={() => void activityQuery.refetch()}
-            className="interactive-press mt-3 px-4 py-2 rounded-full bg-[var(--color-accent)] text-[13px] font-medium text-white"
+            className="interactive-press mt-3 px-4 py-2 rounded-full bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d]"
           >
             Retry
           </button>
         </div>
       ) : (
         <>
-          {/* Downloads Section */}
+          {/* Downloads */}
           <section className="rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] p-4 sm:p-5 flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -166,14 +166,14 @@ export function ActivityView() {
 
             {downloads.length === 0 ? (
               <p className="text-[13px] text-[var(--color-ink-secondary)]">
-                No downloads yet. Open any movie or episode and choose Download.
+                No downloads yet.
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">
                 {activeDownloads.map((dl) => (
                   <div
                     key={dl.id}
-                    className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.08] p-3.5"
+                    className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.07] p-3.5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
@@ -197,7 +197,7 @@ export function ActivityView() {
                         disabled={cancelMutation.isPending}
                         onClick={() => cancelMutation.mutate(dl.id)}
                         aria-label={`Cancel download ${dl.release_name}`}
-                        className="interactive-press shrink-0 min-h-[34px] px-3 py-1 rounded-xl text-[12px] font-medium inline-flex items-center gap-1 bg-[var(--color-danger)]/15 border border-[var(--color-danger)]/35 text-[var(--color-danger)]"
+                        className="interactive-press shrink-0 h-8 px-3 rounded-lg text-[12px] font-medium inline-flex items-center gap-1 bg-[var(--color-danger)]/15 border border-[var(--color-danger)]/35 text-[var(--color-danger)]"
                       >
                         <X className="w-3.5 h-3.5" />
                         Cancel
@@ -217,20 +217,20 @@ export function ActivityView() {
                 {historyDownloads.map((dl) => (
                   <div
                     key={dl.id}
-                    className="rounded-xl bg-[#111318] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.05] px-3.5 py-2.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="text-[13px] font-medium text-[var(--color-ink)] truncate">
                         {dl.release_name}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums truncate">
+                      <p className="mt-0.5 text-[12px] text-[var(--color-ink-tertiary)] tabular-nums truncate">
                         {formatBytes(dl.total_bytes)} ·{" "}
                         {formatRelativeTime(dl.finished_at ?? dl.updated_at)}
                         {dl.error_message ? ` · ${dl.error_message}` : ""}
                       </p>
                     </div>
                     <span
-                      className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border ${downloadStatusClass(dl.status)}`}
+                      className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-medium capitalize border ${downloadStatusClass(dl.status)}`}
                     >
                       {dl.status}
                     </span>
@@ -240,19 +240,19 @@ export function ActivityView() {
             )}
           </section>
 
-          {/* Fast-Play Proxy & Live Streams Section */}
+          {/* Fast-Play Proxy */}
           <section className="rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] p-4 sm:p-5 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-[var(--color-ready-fast)]" />
+                <Radio className="w-4 h-4 text-[var(--color-accent)]" />
                 <h2 className="text-[16px] font-semibold tracking-[-0.015em]">
                   Fast-Play Proxy
                 </h2>
               </div>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
                   fp?.online
-                    ? "bg-[var(--color-ready-dl)]/15 text-[var(--color-ready-dl)] border-[var(--color-ready-dl)]/35"
+                    ? "bg-white/[0.06] text-[var(--color-ink)] border-white/[0.12]"
                     : "bg-[var(--color-danger)]/15 text-[var(--color-danger)] border-[var(--color-danger)]/35"
                 }`}
               >
@@ -260,10 +260,10 @@ export function ActivityView() {
               </span>
             </div>
 
-            <div className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.07] p-3.5">
+            <div className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06] p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] tabular-nums">
                 <span className="inline-flex items-center gap-1.5 text-[var(--color-ink)] font-medium">
-                  <HardDrive className="w-3.5 h-3.5 text-[var(--color-ready-fast)]" />
+                  <HardDrive className="w-3.5 h-3.5 text-[var(--color-accent)]" />
                   Cache Storage
                 </span>
                 <span className="text-[var(--color-ink-secondary)]">
@@ -273,7 +273,7 @@ export function ActivityView() {
               </div>
               <div className="mt-2 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[var(--color-ready-fast)] transition-[width] duration-300"
+                  className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300"
                   style={{ width: `${Math.max(1, quotaPct)}%` }}
                 />
               </div>
@@ -308,18 +308,18 @@ export function ActivityView() {
                 {activeStreams.map((stream) => (
                   <div
                     key={stream.request_id}
-                    className="rounded-xl bg-[#111318] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                    className="rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06] px-3.5 py-2.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-[var(--color-ink)] truncate">
                         {stream.title}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums">
+                      <p className="mt-0.5 text-[12px] text-[var(--color-ink-tertiary)] tabular-nums truncate">
                         {formatBytes(stream.bytes_sent)} served ·{" "}
                         {formatRelativeTime(stream.started_at)}
                       </p>
                     </div>
-                    <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--color-ready-fast)]/15 text-[var(--color-ready-fast)] border border-[var(--color-ready-fast)]/35">
+                    <span className="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--color-accent)]/15 text-[var(--color-accent)] border border-[var(--color-accent)]/30">
                       {stream.source}
                     </span>
                   </div>
@@ -332,7 +332,7 @@ export function ActivityView() {
           <section className="rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] p-4 sm:p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[var(--color-amber)]" />
+                <CalendarClock className="w-4 h-4 text-[var(--color-accent)]" />
                 <h2 className="text-[16px] font-semibold tracking-[-0.015em]">
                   Upcoming Airing Queue
                 </h2>
@@ -344,10 +344,10 @@ export function ActivityView() {
 
             {upcomingAiring.length === 0 ? (
               <p className="text-[13px] text-[var(--color-ink-secondary)]">
-                No upcoming TV episodes scheduled for auto-fetch.
+                No upcoming TV episodes scheduled.
               </p>
             ) : (
-              <ul className="divide-y divide-white/[0.06] rounded-xl bg-[#111318] border border-white/[0.06]">
+              <ul className="divide-y divide-white/[0.05] rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06]">
                 {upcomingAiring.map((item) => {
                   const code = `S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}`;
                   return (
@@ -355,20 +355,20 @@ export function ActivityView() {
                       key={item.id}
                       className="px-3.5 py-2.5 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[13px] font-medium text-[var(--color-ink)] truncate">
                           {item.title}{" "}
                           <span className="text-[var(--color-accent)] tabular-nums">
                             {code}
                           </span>
                         </p>
-                        <p className="mt-0.5 text-[11px] text-[var(--color-ink-tertiary)] truncate">
+                        <p className="mt-0.5 text-[12px] text-[var(--color-ink-tertiary)] truncate">
                           {item.episode_title || "Upcoming episode"} · Airs{" "}
                           <span className="tabular-nums">{item.air_date}</span>
                         </p>
                       </div>
-                      <span className="shrink-0 text-[11px] text-[var(--color-ink-secondary)] tabular-nums">
-                        Fetch {formatRelativeTime(item.scheduled_fetch_at)}
+                      <span className="shrink-0 text-[12px] text-[var(--color-ink-secondary)] tabular-nums">
+                        {formatRelativeTime(item.scheduled_fetch_at)}
                       </span>
                     </li>
                   );
@@ -392,7 +392,7 @@ export function ActivityView() {
                   )}
                 </button>
                 {showRecentAiring && (
-                  <ul className="mt-2 divide-y divide-white/[0.06] rounded-xl bg-[#111318] border border-white/[0.06]">
+                  <ul className="mt-2 divide-y divide-white/[0.05] rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06]">
                     {recentAiring.map((item) => {
                       const code = `S${String(item.season).padStart(2, "0")}E${String(item.episode).padStart(2, "0")}`;
                       return (
@@ -418,7 +418,7 @@ export function ActivityView() {
             )}
           </section>
 
-          {/* Recent Automation & Sync Events */}
+          {/* Recent System Events */}
           <section className="rounded-2xl bg-[var(--color-surface)] border border-[var(--glass-border)] p-4 sm:p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -437,15 +437,15 @@ export function ActivityView() {
                 No recent automation or sync events recorded.
               </p>
             ) : (
-              <ul className="divide-y divide-white/[0.06] rounded-xl bg-[#111318] border border-white/[0.06]">
+              <ul className="divide-y divide-white/[0.05] rounded-xl bg-[var(--color-surface-elevated)] border border-white/[0.06]">
                 {events.slice(0, 20).map((ev) => (
                   <li
                     key={ev.id}
                     className="px-3.5 py-2.5 flex items-start justify-between gap-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-white/[0.06] text-[10px] font-semibold uppercase tracking-[0.04em] text-[var(--color-ink-secondary)]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="shrink-0 px-2 py-0.5 rounded bg-white/[0.06] text-[11px] font-medium capitalize text-[var(--color-ink-secondary)]">
                           {ev.category}
                         </span>
                         <span className="text-[13px] font-medium text-[var(--color-ink)] truncate">
@@ -453,12 +453,12 @@ export function ActivityView() {
                         </span>
                       </div>
                       {ev.detail && (
-                        <p className="mt-1 text-[12px] text-[var(--color-ink-secondary)] break-words">
+                        <p className="mt-1 text-[12px] text-[var(--color-ink-secondary)] truncate">
                           {ev.detail}
                         </p>
                       )}
                     </div>
-                    <span className="shrink-0 text-[11px] text-[var(--color-ink-tertiary)] tabular-nums">
+                    <span className="shrink-0 text-[12px] text-[var(--color-ink-tertiary)] tabular-nums">
                       {formatRelativeTime(ev.created_at)}
                     </span>
                   </li>

@@ -11,3 +11,4 @@ frontend/dist
 *.db-shm
 *.db-wal
 .impeccable
+design-demos

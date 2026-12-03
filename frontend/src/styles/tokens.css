@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #0b0c0e;
-  --color-surface: #14161b;
-  --color-surface-elevated: #1b1e25;
+  --color-canvas: #000000;
+  --color-surface: #0b0b0d;
+  --color-surface-elevated: #121215;
   --color-ink: #f5f5f7;
-  --color-ink-secondary: #9e9ea8;
-  --color-ink-tertiary: #757580;
-  --color-accent: #0a84ff;
-  --color-ready-dl: #30d158;
-  --color-ready-fast: #5ac8fa;
-  --color-amber: #ff9f0a;
+  --color-ink-secondary: #8e8e98;
+  --color-ink-tertiary: #5f5f68;
+  --color-accent: #ff7a1a;
+  --color-ready-dl: #ff7a1a;
+  --color-ready-fast: #8e8e98;
+  --color-amber: #ff7a1a;
   --color-danger: #ff453a;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -20,30 +20,30 @@
 
 :root {
   color-scheme: dark;
-  --glass-bg: rgba(24, 26, 32, 0.74);
-  --glass-bg-strong: rgba(20, 22, 27, 0.88);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --glass-highlight: rgba(255, 255, 255, 0.14);
-  --card-border: rgba(255, 255, 255, 0.08);
-  --scrim-bg: rgba(5, 6, 8, 0.72);
+  --glass-bg: rgba(14, 14, 17, 0.84);
+  --glass-bg-strong: rgba(11, 11, 13, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.13);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --scrim-bg: rgba(0, 0, 0, 0.62);
 }
 
 html {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
     system-ui, sans-serif;
   font-optical-sizing: auto;
-  background-color: #0b0c0e;
+  background-color: #000000;
   color: #f5f5f7;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   overscroll-behavior: none;
-  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: #0b0c0e;
+  background-color: #000000;
   color: #f5f5f7;
   overscroll-behavior: none;
   overflow-x: clip;
@@ -52,7 +52,7 @@ body {
 }
 
 ::selection {
-  background: rgba(10, 132, 255, 0.36);
+  background: rgba(255, 122, 26, 0.32);
   color: #f5f5f7;
 }
 
@@ -60,7 +60,7 @@ input,
 textarea,
 select {
   font-size: 16px;
-  caret-color: #0a84ff;
+  caret-color: #ff7a1a;
 }
 
 button,
@@ -73,7 +73,7 @@ a,
 }
 
 :focus-visible {
-  outline: 2px solid #0a84ff;
+  outline: 2px solid #ff7a1a;
   outline-offset: 2px;
 }
 
@@ -83,19 +83,14 @@ a,
 
 .glass-chrome {
   background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
 }
 
 .glass-chrome-strong {
   background: var(--glass-bg-strong);
-  backdrop-filter: blur(28px) saturate(190%);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-}
-
-.scroll-edge-mask {
-  mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 84%, transparent 100%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 .no-scrollbar {
@@ -115,10 +110,9 @@ a,
 @media (hover: hover) and (pointer: fine) {
   .poster-card:hover .poster-frame {
     transform: translateY(-2px) scale(1.015);
-    border-color: rgba(255, 255, 255, 0.22);
   }
   .hover-surface:hover {
-    background-color: rgba(255, 255, 255, 0.09);
+    background-color: rgba(255, 255, 255, 0.08);
   }
   .hover-text:hover {
     color: #f5f5f7;
@@ -126,7 +120,7 @@ a,
 }
 
 .poster-frame {
-  transition: transform 200ms var(--ease-out), border-color 180ms ease;
+  transition: transform 200ms var(--ease-out);
 }
 
 @keyframes skeleton-pulse {
@@ -140,7 +134,7 @@ a,
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(180deg, #171a20 0%, #121419 100%);
+  background: linear-gradient(180deg, #111114 0%, #09090b 100%);
   animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
@@ -163,9 +157,9 @@ a,
 
 @media (prefers-reduced-transparency: reduce) {
   :root {
-    --glass-bg: #14161b;
-    --glass-bg-strong: #14161b;
-    --scrim-bg: rgba(5, 6, 8, 0.92);
+    --glass-bg: #0b0b0d;
+    --glass-bg-strong: #0b0b0d;
+    --scrim-bg: rgba(0, 0, 0, 0.92);
   }
   .glass-chrome,
   .glass-chrome-strong {
@@ -176,10 +170,10 @@ a,
 
 @media (prefers-contrast: more) {
   :root {
-    --glass-bg: #121317;
-    --glass-bg-strong: #121317;
-    --glass-border: rgba(255, 255, 255, 0.28);
-    --card-border: rgba(255, 255, 255, 0.24);
+    --glass-bg: #0b0b0d;
+    --glass-bg-strong: #0b0b0d;
+    --glass-border: rgba(255, 255, 255, 0.24);
+    --card-border: rgba(255, 255, 255, 0.22);
   }
   body {
     --color-ink-secondary: #c8c8d2;

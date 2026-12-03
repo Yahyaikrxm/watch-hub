@@ -24,13 +24,13 @@ export function MediaGrid({
       <div
         aria-busy="true"
         aria-label="Loading media"
-        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4"
+        className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-5"
       >
         {Array.from({ length: 12 }).map((_, idx) => (
           <div key={idx} className="flex flex-col gap-2">
-            <div className="w-full aspect-[2/3] rounded-[14px] skeleton-shimmer border border-[var(--card-border)]" />
+            <div className="w-full aspect-[2/3] rounded-[10px] skeleton-shimmer" />
             <div className="h-3.5 w-4/5 rounded-md skeleton-shimmer" />
-            <div className="h-3 w-1/2 rounded-md skeleton-shimmer" />
+            <div className="h-3 w-1/3 rounded-md skeleton-shimmer" />
           </div>
         ))}
       </div>
@@ -64,7 +64,7 @@ export function MediaGrid({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 sm:gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-4 gap-y-6">
       {items.map((item) => (
         <MediaCard
           key={`${item.media_type}:${item.tmdb_id}`}

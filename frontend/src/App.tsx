@@ -26,7 +26,11 @@ function parseInitialMediaRef(): {
   if (!raw) return null;
   const [mtype, idStr] = raw.split(":");
   const tmdbId = Number(idStr);
-  if ((mtype === "movie" || mtype === "tv") && Number.isInteger(tmdbId) && tmdbId > 0) {
+  if (
+    (mtype === "movie" || mtype === "tv") &&
+    Number.isInteger(tmdbId) &&
+    tmdbId > 0
+  ) {
     return { mediaType: mtype, tmdbId };
   }
   return null;
@@ -51,10 +55,10 @@ function WatchShell() {
   const activeDownloads = (activityQuery.data?.downloads ?? []).filter((d) =>
     ["queued", "resolving", "downloading", "finalizing"].includes(d.status),
   ).length;
-  const activeStreams = activityQuery.data?.fastplay?.active_streams?.length ?? 0;
+  const activeStreams =
+    activityQuery.data?.fastplay?.active_streams?.length ?? 0;
   const activeCount = activeDownloads + activeStreams;
 
-  // Support deep link ?media=movie:27205 on initial page load
   useEffect(() => {
     const initialRef = parseInitialMediaRef();
     if (!initialRef) return;
@@ -68,8 +72,7 @@ function WatchShell() {
           has_local_video: details.units.some((u) => u.has_local_video),
           has_fast_cache: details.units.some((u) => u.has_fast_cache),
           has_strm: details.units.some((u) => u.has_strm),
-          storage_state:
-            details.units[0]?.storage_state ?? "none",
+          storage_state: details.units[0]?.storage_state ?? "none",
         });
       })
       .catch(() => {
@@ -132,7 +135,7 @@ function WatchShell() {
         activeCount={activeCount}
       />
 
-      <main className="flex-1 min-w-0 w-full md:pt-16">
+      <main className="flex-1 min-w-0 w-full">
         {activeTab === "library" && (
           <LibraryView onSelectMedia={handleSelectMedia} />
         )}

@@ -85,7 +85,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:inset-x-auto md:bottom-6 md:right-6 z-[70] flex flex-col gap-2 md:w-[360px] pointer-events-none"
+        className="fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:inset-x-auto md:bottom-6 md:right-6 z-[70] flex flex-col gap-2 md:w-[340px] pointer-events-none"
       >
         <AnimatePresence initial={false} mode="popLayout">
           {toasts.map((item) => {
@@ -96,11 +96,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   ? AlertCircle
                   : Info;
             const iconColor =
-              item.tone === "success"
-                ? "text-[var(--color-ready-dl)]"
-                : item.tone === "error"
-                  ? "text-[var(--color-danger)]"
-                  : "text-[var(--color-accent)]";
+              item.tone === "error"
+                ? "text-[var(--color-danger)]"
+                : item.tone === "success"
+                  ? "text-[var(--color-accent)]"
+                  : "text-[var(--color-ink-secondary)]";
 
             return (
               <motion.div
@@ -118,11 +118,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   className={`w-[18px] h-[18px] mt-0.5 shrink-0 ${iconColor}`}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-medium text-[var(--color-ink)] leading-snug break-words">
+                  <p className="text-[14px] font-medium text-[var(--color-ink)] leading-snug truncate">
                     {item.title}
                   </p>
                   {item.detail && (
-                    <p className="mt-0.5 text-[12px] text-[var(--color-ink-secondary)] leading-snug break-words">
+                    <p className="mt-0.5 text-[12px] text-[var(--color-ink-secondary)] leading-snug truncate">
                       {item.detail}
                     </p>
                   )}

@@ -29,3 +29,4 @@ frontend/dist/
 .impeccable/mocks/
 .impeccable/review/
 .impeccable/config.local.json
+design-demos/

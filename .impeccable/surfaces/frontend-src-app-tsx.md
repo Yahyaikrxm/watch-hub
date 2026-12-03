@@ -1,26 +1,34 @@
 ---
-version: 1
+version: 2
 slug: "frontend-src-app-tsx"
 primary_target: "frontend/src/App.tsx"
-related_targets: []
+related_targets:
+  - "frontend/src/styles/tokens.css"
+  - "frontend/src/components/Navigation.tsx"
+  - "frontend/src/views/LibraryView.tsx"
+  - "frontend/src/components/MediaCard.tsx"
+  - "frontend/src/components/MediaDetailSheet.tsx"
+  - "frontend/src/components/StreamPicker.tsx"
+  - "frontend/src/views/ActivityView.tsx"
+  - "frontend/src/views/SettingsView.tsx"
 ---
 
 # Surface Brief: Watch Web App (`frontend/src/App.tsx`)
 
 - **Mode:** Operate
-- **Audience & Scene:** Yahya + household/friends browsing from an iPhone Safari / Home Screen PWA on the couch in a dim living room alongside Apple TV / Infuse, plus desktop browser management.
-- **Primary Job:** Browse and search local library + TMDB, filter orthogonally by Watchlist vs Downloaded vs Fast-Cached, inspect titles, pick 4K HDR/DV streams (`Make Primary`), download locally, monitor live Fast-Play streams & airing TV, and tune settings/logs.
+- **Audience & Scene:** Yahya browsing on iPhone Safari / installed Home Screen PWA on the couch alongside Apple TV / Infuse, plus desktop browser media management.
+- **Primary Job:** Browse and search local library + TMDB cleanly with zero visual clutter, inspect titles in an Infuse-style dark slide-over sheet, pick 4K HDR/DV streams (`Make Primary`), download locally, and monitor Activity or Settings.
 
 ## Direction contract
 
-THESIS: A quiet, Apple TV / Infuse-native media library and control cockpit where poster art carries the visual weight and translucent dark chrome organizes search, orthogonal storage/watchlist state, and stream control without SaaS dashboard clutter or fake neon telemetry.
+THESIS: An OLED obsidian cinema browser inspired by Infuse where film posters carry the color, a single floating top capsule (or iOS bottom capsule) handles navigation without logos or status noise, and one Warm Ember accent guides primary actions cleanly.
 
-OWN-WORLD: Apple TV / Infuse Dark Glass — `#0B0C0E` obsidian canvas, `#14161B` elevated surfaces, `rgba(26, 28, 34, 0.74)` `backdrop-filter: blur(24px) saturate(180%)` navigation/header chrome with `1px solid rgba(255, 255, 255, 0.10)` edge highlights, `#F5F5F7` primary / `#9E9EA8` secondary ink, Apple system sans (`font-optical-sizing: auto`, `tabular-nums`), and Apple system semantic colors (`#0A84FF` primary/active, `#30D158` `DL`, `#5AC8FA` `FAST`, `#FF9F0A` active/airing, `#FF453A` destructive).
+OWN-WORLD: Infuse Obsidian — `#000000` OLED ground, `#0B0B0D` modal/sheet surface, `#121215` row surface, subtle hairline borders (`rgba(255, 255, 255, 0.08)`), `#F5F5F7` primary / `#8E8E98` secondary / `#5F5F68` muted ink, Apple SF system sans (`font-optical-sizing: auto`, `tabular-nums`), and single **Warm Ember `#FF7A1A`** accent (`#FF453A` reserved strictly for destructive confirm/errors).
 
-STORY: The user lands straight in their Library, immediately reads whether each film or series is in their Watchlist and how it plays (`DL` local, `FAST` cached, `STRM` proxy), filters or hits `/` to search TMDB instantaneously, taps any poster into a physical drag-to-dismiss detail sheet (or desktop centered modal), picks streams or downloads in one tap, and checks live Activity or Settings without ever seeing credentials or losing orientation.
+STORY: The user lands straight in their dark cinema library without harsh progressive top blur, brand logos, or noisy `FAST`/`Idle` tags; scans borderless posters; searches or switches scopes via hairline underline tabs; opens any title in a theatrical slide-over sheet (desktop) or drag-to-dismiss spring sheet (mobile); and manages streams or settings in total calm.
 
-FIRST VIEWPORT: Sticky translucent Spotlight header (`/` search + clean working filter pills + sort) over a responsive 2–6 column 2:3 poster grid with crisp hairline frames and compact storage/watchlist badges, anchored by a mobile safe-area translucent bottom tab bar (`Library`, `Activity`, `Settings`) or desktop top bar with spring-gliding active tab pill.
+FIRST VIEWPORT: Clean non-blurred header with centered floating capsule (`Library · Activity · Settings`), rounded obsidian search bar, underline scope tabs (`All · Movies · Shows · Watchlist · Downloaded`), and a crisp borderless 2:3 poster grid.
 
-FORM: Canon — Apple TV / Infuse Dark Glass (`seed:a07ddc3a5735b53f`).
+FORM: Pick — Infuse Obsidian (`seed:105e50cd5c1257c8`).
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and verified Playwright high-DPI screenshots.

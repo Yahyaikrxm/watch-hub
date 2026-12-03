@@ -629,6 +629,16 @@ async def run_migration(
                     imdb_val = raw.get("imdb_id")
                     title_val = str(raw.get("title") or "Untitled")
                     year_val = _safe_int_year(raw.get("year"))
+                    nt = _norm_title(title_val)
+                    existing = (
+                        (by_imdb.get(str(imdb_val)) if imdb_val else None)
+                        or by_title_year.get((mtype, nt, year_val))
+                        or by_title_only.get((mtype, nt))
+                    )
+                    if existing is not None and int(existing.get("tmdb_id") or 0) > 0 and not enrich_tmdb:
+                        return (mtype, raw, {**dict(existing)})
+                    if tmdb_id_val is None and existing is not None and int(existing.get("tmdb_id") or 0) > 0:
+                        tmdb_id_val = int(existing["tmdb_id"])
                     details = await resolve_tmdb_summary(
                         mtype,
                         tmdb_id=tmdb_id_val,
@@ -636,6 +646,8 @@ async def run_migration(
                         title=title_val,
                         year=year_val,
                     )
+                    if int(details.get("tmdb_id") or 0) < 0 and existing is not None and int(existing.get("tmdb_id") or 0) > 0:
+                        details["tmdb_id"] = int(existing["tmdb_id"])
                     return (mtype, raw, details)
 
             wl_specs = await asyncio.gather(
@@ -647,9 +659,13 @@ async def run_migration(
                 yr = details.get("year")
                 key_imdb = details.get("imdb_id")
                 existing = (
-                    by_imdb.get(str(key_imdb)) if key_imdb else None
-                ) or by_title_year.get((details["media_type"], nt, yr))
+                    (by_imdb.get(str(key_imdb)) if key_imdb else None)
+                    or by_title_year.get((details["media_type"], nt, yr))
+                    or by_title_only.get((details["media_type"], nt))
+                )
                 if existing is not None:
+                    if int(details.get("tmdb_id") or 0) < 0 and int(existing.get("tmdb_id") or 0) > 0:
+                        details["tmdb_id"] = int(existing["tmdb_id"])
                     # Update metadata cleanly while keeping in_watchlist=1
                     await upsert_media_item(
                         db,
@@ -673,7 +689,16 @@ async def run_migration(
             for hist_key, entry in synced_items.items():
                 if not isinstance(entry, dict):
                     continue
-                is_movie = str(hist_key).startswith("movie_")
+                strm_s = str(entry.get("strm_path") or "")
+                low_key = str(hist_key).lower()
+                is_tv = (
+                    low_key.startswith(("show_", "tv_"))
+                    or isinstance(entry.get("episodes"), dict)
+                    or bool(_SEASON_EP_RE.search(strm_s))
+                    or "/shows/" in strm_s.lower()
+                    or "/tv shows/" in strm_s.lower()
+                )
+                is_movie = not is_tv
                 mtype = "movie" if is_movie else "tv"
                 title = str(entry.get("title") or "Untitled")
                 year = _safe_int_year(entry.get("year"))

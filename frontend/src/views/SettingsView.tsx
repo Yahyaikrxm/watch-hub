@@ -27,7 +27,7 @@ const SUBSYSTEMS = [
 const LOG_LEVELS = ["ALL", "INFO", "WARNING", "ERROR"] as const;
 
 const INPUT_CLASS =
-  "w-full h-10 px-3 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[16px] sm:text-[14px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-tertiary)] focus:border-[var(--color-accent)] focus:outline-none tabular-nums";
+  "w-full h-10 px-3 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] text-[16px] sm:text-[14px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-tertiary)] focus:border-[var(--color-accent)] focus:outline-none tabular-nums";
 
 const LABEL_CLASS =
   "block text-[13px] font-medium text-[var(--color-ink-secondary)] mb-1.5";
@@ -61,7 +61,7 @@ function ToggleRow({ label, description, checked, onChange }: ToggleRowProps) {
         className={`interactive-press shrink-0 w-12 h-7 rounded-full p-0.5 transition-colors border ${
           checked
             ? "bg-[var(--color-accent)] border-[var(--color-accent)]"
-            : "bg-white/[0.1] border-white/[0.14]"
+            : "bg-white/[0.08] border-white/[0.12]"
         }`}
       >
         <span
@@ -115,9 +115,9 @@ function levelBadgeClass(level: string): string {
     return "text-[var(--color-danger)]";
   }
   if (upper === "WARNING") {
-    return "text-[var(--color-amber)]";
+    return "text-[var(--color-accent)]";
   }
-  return "text-[var(--color-ready-fast)]";
+  return "text-[var(--color-ink-secondary)]";
 }
 
 export function SettingsView() {
@@ -232,8 +232,8 @@ export function SettingsView() {
   const logEntries = logsQuery.data?.entries ?? [];
 
   return (
-    <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] md:pt-6 pb-28 md:pb-12 flex flex-col gap-5 min-w-0">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="max-w-4xl w-full mx-auto px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top,0px))] md:pt-5 pb-28 md:pb-14 flex flex-col gap-5 min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-white/[0.07]">
         <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.025em] text-[var(--color-ink)]">
           Settings
         </h1>
@@ -263,7 +263,7 @@ export function SettingsView() {
           <button
             type="button"
             onClick={() => void settingsQuery.refetch()}
-            className="interactive-press mt-3 px-4 py-2 rounded-full bg-[var(--color-accent)] text-[13px] font-medium text-white"
+            className="interactive-press mt-3 px-4 py-2 rounded-full bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d]"
           >
             Retry
           </button>
@@ -285,7 +285,7 @@ export function SettingsView() {
                       updates: draft.letterboxd,
                     })
                   }
-                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-medium text-white disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d] disabled:opacity-50"
                 >
                   Save
                 </button>
@@ -293,7 +293,7 @@ export function SettingsView() {
                   type="button"
                   disabled={triggerMutation.isPending}
                   onClick={() => triggerMutation.mutate("letterboxd")}
-                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.07] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
                 >
                   Sync Now
                 </button>
@@ -301,7 +301,7 @@ export function SettingsView() {
                   type="button"
                   disabled={triggerMutation.isPending}
                   onClick={() => triggerMutation.mutate("fetcher")}
-                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.07] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
                 >
                   Fetch Streams
                 </button>
@@ -314,9 +314,9 @@ export function SettingsView() {
                 {draft.letterboxd.users.map((user) => (
                   <span
                     key={user}
-                    className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-white/[0.08] border border-white/[0.12] text-[13px] text-[var(--color-ink)]"
+                    className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] text-[13px] text-[var(--color-ink)]"
                   >
-                    @{user}
+                    {user}
                     <button
                       type="button"
                       onClick={() => handleRemoveUser(user)}
@@ -347,7 +347,7 @@ export function SettingsView() {
                   type="button"
                   onClick={handleAddUser}
                   aria-label="Add username"
-                  className="interactive-press shrink-0 h-10 px-3.5 rounded-xl bg-white/[0.08] border border-[var(--glass-border)] text-[13px] font-medium inline-flex items-center gap-1 text-[var(--color-ink)] hover-surface"
+                  className="interactive-press shrink-0 h-10 px-3.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium inline-flex items-center gap-1 text-[var(--color-ink)] hover-surface"
                 >
                   <Plus className="w-4 h-4" />
                   Add
@@ -401,7 +401,7 @@ export function SettingsView() {
                   className={INPUT_CLASS}
                 >
                   {["US", "GB", "CA", "AU", "DE", "FR", "NL"].map((reg) => (
-                    <option key={reg} value={reg} className="bg-[#14161B]">
+                    <option key={reg} value={reg} className="bg-[#0B0B0D]">
                       {reg}
                     </option>
                   ))}
@@ -411,7 +411,7 @@ export function SettingsView() {
 
             <ToggleRow
               label="Two-way watchlist cleanup"
-              description="Remove unwatched .strm proxies when removed from every followed Letterboxd list (keeps downloaded videos)."
+              description="Remove unwatched .strm proxies when removed from every followed list (keeps downloaded videos)."
               checked={draft.letterboxd.two_way_cleanup}
               onChange={(next) =>
                 setDraft({
@@ -451,7 +451,7 @@ export function SettingsView() {
                     updates: draft.scorer,
                   })
                 }
-                className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-medium text-white disabled:opacity-50"
+                className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d] disabled:opacity-50"
               >
                 Save
               </button>
@@ -473,13 +473,13 @@ export function SettingsView() {
                   }
                   className={INPUT_CLASS}
                 >
-                  <option value="balanced_4k_hdr" className="bg-[#14161B]">
+                  <option value="balanced_4k_hdr" className="bg-[#0B0B0D]">
                     Balanced 4K HDR / DV
                   </option>
-                  <option value="max_quality" className="bg-[#14161B]">
+                  <option value="max_quality" className="bg-[#0B0B0D]">
                     Max Quality (Remux Priority)
                   </option>
-                  <option value="compact_1080p" className="bg-[#14161B]">
+                  <option value="compact_1080p" className="bg-[#0B0B0D]">
                     Compact 1080p
                   </option>
                 </select>
@@ -541,7 +541,7 @@ export function SettingsView() {
           {/* Fast-Play Cache */}
           <SettingsCard
             title="Fast-Play Head & Tail Cache"
-            description="Content-addressed start/end buffers on external storage with automatic LRU eviction."
+            description="Content-addressed buffers on external storage with automatic LRU eviction."
             footer={
               <button
                 type="button"
@@ -552,7 +552,7 @@ export function SettingsView() {
                     updates: draft.fastplay,
                   })
                 }
-                className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-medium text-white disabled:opacity-50"
+                className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d] disabled:opacity-50"
               >
                 Save
               </button>
@@ -693,7 +693,7 @@ export function SettingsView() {
                       updates: draft.janitor,
                     });
                   }}
-                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-medium text-white disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d] disabled:opacity-50"
                 >
                   Save Rules
                 </button>
@@ -701,7 +701,7 @@ export function SettingsView() {
                   type="button"
                   disabled={triggerMutation.isPending}
                   onClick={() => triggerMutation.mutate("airing")}
-                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.07] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
                 >
                   Check Airing
                 </button>
@@ -709,7 +709,7 @@ export function SettingsView() {
                   type="button"
                   disabled={triggerMutation.isPending}
                   onClick={() => triggerMutation.mutate("janitor")}
-                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.07] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
                 >
                   Run Janitor Now
                 </button>
@@ -835,7 +835,7 @@ export function SettingsView() {
 
             <ToggleRow
               label="Enable SQLite Janitor cleanup"
-              description="Removes expired local video files based on download & watch timestamps, never Jan-2020 Infuse mtimes."
+              description="Removes expired local video files based on download and watch timestamps."
               checked={draft.janitor.enabled}
               onChange={(next) =>
                 setDraft({
@@ -846,7 +846,7 @@ export function SettingsView() {
             />
           </SettingsCard>
 
-          {/* Jellyfin Date Sync & Credentials Status */}
+          {/* Jellyfin Date Sync & Keys */}
           <SettingsCard
             title="Jellyfin Sort Sync & Environment"
             description="Maintains A–Z Infuse ordering and verifies configured API keys from .env."
@@ -861,7 +861,7 @@ export function SettingsView() {
                       updates: draft.datesync,
                     })
                   }
-                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-medium text-white disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-4 py-1.5 rounded-xl bg-[var(--color-accent)] text-[13px] font-semibold text-[#0b0b0d] disabled:opacity-50"
                 >
                   Save
                 </button>
@@ -869,7 +869,7 @@ export function SettingsView() {
                   type="button"
                   disabled={triggerMutation.isPending}
                   onClick={() => triggerMutation.mutate("datesync")}
-                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.07] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
+                  className="interactive-press min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[13px] font-medium text-[var(--color-ink)] hover-surface disabled:opacity-50"
                 >
                   Sync Dates Now
                 </button>
@@ -889,7 +889,7 @@ export function SettingsView() {
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--color-ink-secondary)] mr-1">
-                <ShieldCheck className="w-4 h-4 text-[var(--color-ready-dl)]" />
+                <ShieldCheck className="w-4 h-4 text-[var(--color-accent)]" />
                 Keys:
               </span>
               {[
@@ -901,18 +901,22 @@ export function SettingsView() {
                   key={entry.label}
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[12px] font-medium border ${
                     entry.ok
-                      ? "bg-[var(--color-ready-dl)]/12 text-[var(--color-ready-dl)] border-[var(--color-ready-dl)]/35"
+                      ? "bg-[var(--color-surface-elevated)] text-[var(--color-ink)] border-white/[0.1]"
                       : "bg-[var(--color-danger)]/12 text-[var(--color-danger)] border-[var(--color-danger)]/35"
                   }`}
                 >
-                  <CheckCircle2 className="w-3 h-3" />
+                  <CheckCircle2
+                    className={`w-3 h-3 ${
+                      entry.ok ? "text-[var(--color-accent)]" : ""
+                    }`}
+                  />
                   {entry.label} {entry.ok ? "Configured" : "Missing"}
                 </span>
               ))}
             </div>
           </SettingsCard>
 
-          {/* Live Structured Logs */}
+          {/* Live System Logs */}
           <SettingsCard
             title="Live System Logs"
             description="Rotating structured logs across Core, Fast-Play, Letterboxd, Fetcher, Automation, and Date Sync."
@@ -933,8 +937,8 @@ export function SettingsView() {
                       aria-pressed={active}
                       className={`interactive-press px-3 py-1.5 rounded-full text-[12px] font-medium border capitalize transition-colors ${
                         active
-                          ? "bg-[var(--color-accent)] border-[var(--color-accent)] text-white"
-                          : "bg-white/[0.05] border-[var(--glass-border)] text-[var(--color-ink-secondary)] hover-surface hover-text"
+                          ? "bg-[var(--color-accent)] border-[var(--color-accent)] text-[#0b0b0d] font-semibold"
+                          : "bg-[var(--color-surface-elevated)] border-[var(--glass-border)] text-[var(--color-ink-secondary)] hover-surface hover-text"
                       }`}
                     >
                       {sub}
@@ -948,10 +952,10 @@ export function SettingsView() {
                   aria-label="Filter logs by level"
                   value={logLevel}
                   onChange={(e) => setLogLevel(e.target.value)}
-                  className="h-9 px-2.5 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] text-[16px] sm:text-[13px] text-[var(--color-ink)] focus:border-[var(--color-accent)] focus:outline-none"
+                  className="h-9 px-2.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] text-[16px] sm:text-[13px] text-[var(--color-ink)] focus:border-[var(--color-accent)] focus:outline-none"
                 >
                   {LOG_LEVELS.map((lvl) => (
-                    <option key={lvl} value={lvl} className="bg-[#14161B]">
+                    <option key={lvl} value={lvl} className="bg-[#0B0B0D]">
                       {lvl}
                     </option>
                   ))}
@@ -961,7 +965,7 @@ export function SettingsView() {
                   type="button"
                   onClick={() => void logsQuery.refetch()}
                   aria-label="Refresh logs"
-                  className="interactive-press w-9 h-9 rounded-xl bg-white/[0.06] border border-[var(--glass-border)] flex items-center justify-center text-[var(--color-ink-secondary)] hover-surface hover-text"
+                  className="interactive-press w-9 h-9 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] flex items-center justify-center text-[var(--color-ink-secondary)] hover-surface hover-text"
                 >
                   <RefreshCw
                     className={`w-4 h-4 ${logsQuery.isFetching ? "animate-spin" : ""}`}
@@ -970,7 +974,7 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#0b0c0e] border border-white/[0.08] p-3 max-h-80 overflow-y-auto overscroll-contain font-mono text-[12px] leading-relaxed">
+            <div className="rounded-xl bg-[#000000] border border-white/[0.07] p-3 max-h-80 overflow-y-auto overscroll-contain font-mono text-[12px] leading-relaxed">
               {logsQuery.isLoading ? (
                 <div className="flex items-center gap-2 text-[var(--color-ink-tertiary)] py-4 justify-center">
                   <Terminal className="w-4 h-4" />
@@ -995,7 +999,7 @@ export function SettingsView() {
                       >
                         {entry.level}
                       </span>
-                      <span className="shrink-0 px-1.5 rounded bg-white/[0.06] text-[var(--color-ink-secondary)]">
+                      <span className="shrink-0 px-1.5 rounded bg-white/[0.05] text-[var(--color-ink-secondary)]">
                         {entry.subsystem}
                       </span>
                       <span className="min-w-0 flex-1 text-[var(--color-ink)] break-words">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, RefreshCw, Sparkles } from "lucide-react";
+import { Check, Download, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import type { MediaType, StreamCandidate } from "../lib/types";
 import { useToast } from "./Toast";
@@ -146,10 +146,10 @@ export function StreamPicker({
   const candidates = streamsQuery.data?.items ?? [];
 
   return (
-    <div className="rounded-2xl bg-[var(--color-surface-elevated)] border border-[var(--glass-border)] p-3.5 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--color-ink)]">
+          <h3 className="text-[14px] font-semibold text-[var(--color-ink)]">
             Available Streams
           </h3>
           {!streamsQuery.isLoading && (
@@ -167,11 +167,11 @@ export function StreamPicker({
             onClick={() => setIncludeRejected((prev) => !prev)}
             className={`interactive-press px-2.5 py-1 rounded-full text-[12px] font-medium border transition-colors ${
               includeRejected
-                ? "bg-[var(--color-amber)]/15 border-[var(--color-amber)]/40 text-[var(--color-amber)]"
+                ? "bg-[var(--color-accent)]/15 border-[var(--color-accent)]/40 text-[var(--color-accent)]"
                 : "bg-white/[0.04] border-[var(--glass-border)] text-[var(--color-ink-secondary)] hover-surface"
             }`}
           >
-            Include rejected
+            Include filtered
           </button>
 
           <button
@@ -189,16 +189,13 @@ export function StreamPicker({
       </div>
 
       {streamsQuery.isLoading ? (
-        <div className="pt-3 flex flex-col gap-2.5" aria-busy="true">
+        <div className="flex flex-col gap-2" aria-busy="true">
           {Array.from({ length: 3 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-24 rounded-xl skeleton-shimmer border border-white/[0.05]"
-            />
+            <div key={idx} className="h-20 rounded-xl skeleton-shimmer" />
           ))}
         </div>
       ) : streamsQuery.isError ? (
-        <div className="pt-4 pb-2 text-center">
+        <div className="py-4 text-center">
           <p className="text-[13px] text-[var(--color-danger)]">
             {streamsQuery.error instanceof Error
               ? streamsQuery.error.message
@@ -213,11 +210,11 @@ export function StreamPicker({
           </button>
         </div>
       ) : candidates.length === 0 ? (
-        <p className="pt-4 pb-2 text-[13px] text-[var(--color-ink-secondary)] text-center">
-          No matching streams found for this title. Try enabling “Include rejected”.
+        <p className="py-4 text-[13px] text-[var(--color-ink-secondary)] text-center">
+          No matching streams found. Try enabling “Include filtered”.
         </p>
       ) : (
-        <ul className="pt-3 flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-2.5">
           {candidates.map((candidate) => {
             const isPrimary =
               candidate.is_primary ||
@@ -231,115 +228,72 @@ export function StreamPicker({
               downloadMutation.isPending &&
               pendingDownloadHash === candidate.info_hash;
 
+            const specs = [
+              `Score ${candidate.score}`,
+              candidate.is_cached ? "Cached" : "Uncached",
+              `${candidate.seeders} seeds`,
+              candidate.resolution === "2160p" ? "4K" : candidate.resolution,
+              candidate.hdr,
+              candidate.audio,
+              `${candidate.size_gb.toFixed(2)} GB`,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
             return (
               <li
                 key={`${candidate.info_hash}:${candidate.file_id ?? "0"}`}
-                className={`rounded-xl p-3 border transition-colors ${
+                className={`rounded-xl px-3.5 py-3 border transition-colors ${
                   isPrimary
-                    ? "bg-[var(--color-accent)]/[0.08] border-[var(--color-accent)]/40"
-                    : "bg-[#121419] border-white/[0.07]"
+                    ? "bg-[var(--color-accent)]/[0.06] border-[var(--color-accent)]/45"
+                    : "bg-[var(--color-surface-elevated)] border-white/[0.06]"
                 }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-start gap-2">
-                      <p className="text-[13px] font-medium text-[var(--color-ink)] leading-snug break-words line-clamp-2 flex-1">
-                        {candidate.release_name}
-                      </p>
-                      {isPrimary && (
-                        <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--color-accent)]/20 text-[var(--color-accent)] border border-[var(--color-accent)]/35">
-                          <Sparkles className="w-3 h-3" />
-                          Primary
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.07] text-[var(--color-ink)] font-semibold">
-                        Score {candidate.score}
-                      </span>
-
-                      <span
-                        className={`px-2 py-0.5 rounded-md font-medium border ${
-                          candidate.is_cached
-                            ? "bg-[var(--color-ready-fast)]/12 text-[var(--color-ready-fast)] border-[var(--color-ready-fast)]/30"
-                            : "bg-white/[0.03] text-[var(--color-ink-tertiary)] border-white/[0.08]"
-                        }`}
-                      >
-                        {candidate.is_cached ? "Cached" : "Uncached"}
-                      </span>
-
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[var(--color-ink-secondary)]">
-                        {candidate.seeders} seeds
-                      </span>
-
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[var(--color-ink)] font-medium">
-                        {candidate.resolution === "2160p"
-                          ? "4K"
-                          : candidate.resolution}
-                      </span>
-
-                      {candidate.hdr && (
-                        <span className="px-2 py-0.5 rounded-md bg-[var(--color-amber)]/15 text-[var(--color-amber)] font-medium">
-                          {candidate.hdr}
-                        </span>
-                      )}
-
-                      {candidate.codec && (
-                        <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[var(--color-ink-secondary)]">
-                          {candidate.codec}
-                        </span>
-                      )}
-
-                      {candidate.audio && (
-                        <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[var(--color-ink-secondary)]">
-                          {candidate.audio}
-                        </span>
-                      )}
-
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-[var(--color-ink)]">
-                        {candidate.size_gb.toFixed(2)} GB
-                      </span>
-
-                      <span className="px-2 py-0.5 rounded-md bg-white/[0.04] text-[var(--color-ink-tertiary)]">
-                        {candidate.indexer}
-                      </span>
-                    </div>
-
+                    <p
+                      title={candidate.release_name}
+                      className="text-[13px] font-medium text-[var(--color-ink)] truncate"
+                    >
+                      {candidate.release_name}
+                    </p>
+                    <p className="mt-1 text-[12px] text-[var(--color-ink-secondary)] tabular-nums truncate">
+                      {specs}
+                    </p>
                     {candidate.rejected_reason && (
-                      <p className="mt-1.5 text-[11px] text-[var(--color-danger)]">
-                        Filtered: {candidate.rejected_reason}
+                      <p className="mt-1 text-[11px] text-[var(--color-ink-tertiary)] truncate">
+                        {candidate.rejected_reason.replace(/_/g, " ")}
                       </p>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 pt-0.5">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       disabled={isPrimary || isSelecting}
                       onClick={() => selectMutation.mutate(candidate)}
-                      className={`interactive-press min-h-[36px] px-3 py-1.5 rounded-xl text-[12px] font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                      className={`interactive-press h-8 px-3 rounded-lg text-[12px] font-semibold inline-flex items-center gap-1 transition-colors ${
                         isPrimary
-                          ? "bg-white/[0.04] border-white/[0.08] text-[var(--color-ink-tertiary)] cursor-default"
-                          : "bg-white/[0.07] border-[var(--glass-highlight)] text-[var(--color-ink)] hover-surface"
+                          ? "bg-[var(--color-accent)]/15 text-[var(--color-accent)] cursor-default"
+                          : "bg-white/[0.07] text-[var(--color-ink)] hover-surface"
                       }`}
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      {isPrimary && <Check className="w-3.5 h-3.5" />}
                       {isSelecting
                         ? "Saving…"
                         : isPrimary
-                          ? "Selected"
+                          ? "Primary"
                           : "Make Primary"}
                     </button>
 
                     <button
                       type="button"
                       disabled={isStartingDl}
+                      aria-label={`Download ${candidate.release_name}`}
                       onClick={() => downloadMutation.mutate(candidate)}
-                      className="interactive-press min-h-[36px] px-3 py-1.5 rounded-xl text-[12px] font-medium inline-flex items-center gap-1.5 bg-[var(--color-accent)] text-white disabled:opacity-60"
+                      className="interactive-press w-8 h-8 rounded-lg inline-flex items-center justify-center bg-white/[0.07] text-[var(--color-ink)] hover-surface disabled:opacity-50"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      {isStartingDl ? "Starting…" : "Download"}
                     </button>
                   </div>
                 </div>
