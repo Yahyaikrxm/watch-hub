@@ -41,7 +41,9 @@ def _parse_users(raw: Any) -> list[str]:
 
 
 def _build_infuse_url(public_host: str, stream_key: str) -> str:
-    return f"infuse://x-callback-url/play?url=http://{public_host.strip().rstrip('/')}/stream/{stream_key}.mkv"
+    host = public_host.strip().rstrip("/")
+    base = host if host.startswith(("http://", "https://")) else f"http://{host}"
+    return f"infuse://x-callback-url/play?url={base}/stream/{stream_key}.mkv"
 
 
 @router.get("/library")

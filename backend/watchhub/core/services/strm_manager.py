@@ -35,7 +35,10 @@ class StrmManager:
         self.fast_play_public_host = fast_play_public_host.strip().rstrip("/")
 
     def build_stream_url(self, stream_key: str) -> str:
-        return f"http://{self.fast_play_public_host}/stream/{stream_key}.mkv"
+        host = self.fast_play_public_host
+        if host.startswith(("http://", "https://")):
+            return f"{host}/stream/{stream_key}.mkv"
+        return f"http://{host}/stream/{stream_key}.mkv"
 
     def _is_within_media_roots(self, path: Path) -> bool:
         try:
