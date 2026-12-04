@@ -39,6 +39,18 @@ def compute_episode_timestamp(base_ts: float, season: int, episode: int) -> floa
     return float(base_ts) + (int(season) * 1000) + int(episode)
 
 
+def _utime_if_changed(path: Path, target_ts: float) -> bool:
+    """Only call os.utime when mtime actually differs so Jellyfin inotify isn't flooded."""
+    try:
+        current_mtime = path.stat().st_mtime
+        if abs(current_mtime - target_ts) <= 1.5:
+            return False
+        os.utime(path, (target_ts, target_ts))
+        return True
+    except OSError:
+        return False
+
+
 class DateSyncService:
     """Enforces A->Z reverse-chronological Jan-2020 mtimes + Jellyfin BaseItems dates as UID 1000."""
 
@@ -119,10 +131,7 @@ class DateSyncService:
             iso_base = datetime.fromtimestamp(base_ts, tz=timezone.utc).strftime(
                 "%Y-%m-%d %H:%M:%S"
             )
-            try:
-                os.utime(folder_path, (base_ts, base_ts))
-            except OSError:
-                pass
+            _utime_if_changed(folder_path, base_ts)
 
             for root_str, dirs, files in os.walk(folder_path):
                 curr_dir = Path(root_str)
@@ -131,10 +140,7 @@ class DateSyncService:
                 if sm:
                     dir_ts = compute_episode_timestamp(base_ts, int(sm.group(1)), 0)
                 if curr_dir != folder_path:
-                    try:
-                        os.utime(curr_dir, (dir_ts, dir_ts))
-                    except OSError:
-                        pass
+                    _utime_if_changed(curr_dir, dir_ts)
 
                 for fname in files:
                     fpath = curr_dir / fname
@@ -145,11 +151,8 @@ class DateSyncService:
                             ftarget = compute_episode_timestamp(
                                 base_ts, int(em.group(1)), int(em.group(2))
                             )
-                    try:
-                        os.utime(fpath, (ftarget, ftarget))
+                    if _utime_if_changed(fpath, ftarget):
                         updated_files += 1
-                    except OSError:
-                        pass
 
             db_updates.append((iso_base, lib_type, folder_path.name))
 
@@ -166,8 +169,9 @@ class DateSyncService:
                             UPDATE BaseItems
                             SET DateCreated = ?, DateModified = ?
                             WHERE Path LIKE ? ESCAPE '\\'
+                              AND (DateCreated IS NULL OR DateModified IS NULL OR DateCreated != ? OR DateModified != ?)
                             """,
-                            (iso_ts, iso_ts, pattern),
+                            (iso_ts, iso_ts, pattern, iso_ts, iso_ts),
                         )
                         db_rows_updated += max(0, cur.rowcount)
                     conn.commit()

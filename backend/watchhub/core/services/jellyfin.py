@@ -47,7 +47,7 @@ class JellyfinClient:
         return bool(self.base_url and self.api_key)
 
     def _headers(self) -> dict[str, str]:
-        return {"X-Emby-Token": self.api_key}
+        return {"Authorization": f'MediaBrowser Token="{self.api_key}"'}
 
     async def check_health(self) -> bool:
         if not self.base_url:
