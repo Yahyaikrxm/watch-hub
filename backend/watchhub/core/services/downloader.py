@@ -92,15 +92,15 @@ def _parse_aria2_progress(line: str) -> tuple[float, int, int, int, int | None] 
 
 
 class Aria2Runner:
-    """Runs aria2c passing CDN URL exclusively via stdin (--input-file=-)."""
+    """Runs aria2c passing CDN URL and per-URI dir/out exclusively via stdin (--input-file=-)."""
 
     @staticmethod
     def build_command(dest_dir: Path, out_name: str) -> list[str]:
+        del out_name  # aria2c ignores CLI --out when --input-file=- is used; passed in stdin payload
         return [
             "aria2c",
             "--input-file=-",
             f"--dir={dest_dir}",
-            f"--out={out_name}",
             "--continue=true",
             "--max-connection-per-server=8",
             "--split=8",
@@ -110,6 +110,11 @@ class Aria2Runner:
             "--allow-overwrite=true",
             "--auto-file-renaming=false",
         ]
+
+    @staticmethod
+    def build_stdin_payload(cdn_url: str, dest_dir: Path, out_name: str) -> str:
+        """Build aria2c --input-file=- entry with indented per-URI dir and out options."""
+        return f"{cdn_url}\n  dir={dest_dir}\n  out={out_name}\n"
 
     async def download(
         self,
@@ -130,22 +135,28 @@ class Aria2Runner:
         )
         register_proc(proc)
         assert proc.stdin is not None
-        proc.stdin.write(f"{cdn_url}\n".encode("utf-8"))
+        payload = self.build_stdin_payload(cdn_url, dest_dir, out_name)
+        proc.stdin.write(payload.encode("utf-8"))
         await proc.stdin.drain()
         proc.stdin.close()
 
         assert proc.stdout is not None
+        last_line = ""
         while True:
             raw_line = await proc.stdout.readline()
             if not raw_line:
                 break
-            parsed = _parse_aria2_progress(raw_line.decode("utf-8", errors="replace"))
+            text = raw_line.decode("utf-8", errors="replace").strip()
+            if text:
+                last_line = text
+            parsed = _parse_aria2_progress(text)
             if parsed is not None:
                 await on_progress(*parsed)
 
         rc = await proc.wait()
         if rc != 0:
-            raise RuntimeError(f"aria2c exited with code {rc}")
+            detail = f": {last_line}" if last_line else ""
+            raise RuntimeError(f"aria2c exited with code {rc}{detail}")
 
 
 async def _terminate_process(proc: Any) -> None:

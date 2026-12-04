@@ -118,7 +118,66 @@ async def test_tmdb_season_zero_and_clean_strm_files(
 def test_aria2_command_never_embeds_cdn_url() -> None:
     cmd = Aria2Runner.build_command(Path("/media/movies/Test"), "Test.mkv.part")
     assert "--input-file=-" in cmd
+    assert not any(arg.startswith("--out=") for arg in cmd)
     assert all("http" not in arg and "token" not in arg for arg in cmd)
+
+    payload = Aria2Runner.build_stdin_payload(
+        "https://cdn.example.com/weird%20remote%20name.mkv?token=abc",
+        Path("/media/movies/Test"),
+        "Test (2012).mkv.part",
+    )
+    assert payload == (
+        "https://cdn.example.com/weird%20remote%20name.mkv?token=abc\n"
+        "  dir=/media/movies/Test\n"
+        "  out=Test (2012).mkv.part\n"
+    )
+
+
+async def test_aria2_runner_real_download_writes_exact_out_name(tmp_path: Path) -> None:
+    """Verify real aria2c with --input-file=- honors indented out= rather than remote filename."""
+    body = b"watchhub-aria2-test-payload-" * 512
+
+    async def handle_client(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            await reader.read(4096)
+            header = (
+                "HTTP/1.1 200 OK\r\n"
+                "Content-Type: application/octet-stream\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii")
+            writer.write(header + body)
+            await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    dest_dir = tmp_path / "The Perks of Being a Wallflower (2012)"
+    out_name = "The Perks of Being a Wallflower (2012).mkv.part"
+
+    async def _noop_progress(*_args: object) -> None:
+        return None
+
+    try:
+        runner = Aria2Runner()
+        await runner.download(
+            cdn_url=f"http://127.0.0.1:{port}/Remote.Release.Name.1080p.mkv",
+            dest_dir=dest_dir,
+            out_name=out_name,
+            on_progress=_noop_progress,
+            register_proc=lambda _p: None,
+        )
+    finally:
+        server.close()
+        await server.wait_closed()
+
+    assert (dest_dir / out_name).is_file()
+    assert (dest_dir / out_name).read_bytes() == body
+    assert not (dest_dir / "Remote.Release.Name.1080p.mkv").exists()
 
 
 async def _seed_movie_with_primary(
