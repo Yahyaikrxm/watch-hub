@@ -8,6 +8,11 @@ from pathlib import Path
 
 import httpx
 
+from watchhub.core.services.date_sync import (
+    compute_title_timestamp,
+    stamp_path_deterministic,
+)
+
 _ILLEGAL_FS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MULTI_SPACE_RE = re.compile(r"\s+")
 
@@ -139,7 +144,21 @@ class StrmManager:
         tmp = target.with_name(f"{target.name}.tmp")
         url_line = f"{self.build_stream_url(stream_key)}\n"
         tmp.write_text(url_line, encoding="utf-8")
+        stamp_path_deterministic(
+            tmp,
+            title,
+            media_type=media_type,
+            season=season,
+            episode=episode,
+        )
         os.replace(tmp, target)
+        base_ts = compute_title_timestamp(title)
+        try:
+            os.utime(target.parent, (base_ts, base_ts))
+            if media_type == "tv" and target.parent.parent != self.shows_dir:
+                os.utime(target.parent.parent, (base_ts, base_ts))
+        except OSError:
+            pass
         return target
 
     def hide_strm(self, strm_path: Path | str | None) -> Path | None:
@@ -180,6 +199,12 @@ class StrmManager:
         if not active.is_file():
             tmp = active.with_name(f"{active.name}.tmp")
             tmp.write_text(f"{self.build_stream_url(stream_key)}\n", encoding="utf-8")
+            folder_title = (
+                active.parent.parent.name
+                if active.parent.name.lower().startswith("season ")
+                else active.parent.name
+            )
+            stamp_path_deterministic(tmp, folder_title)
             os.replace(tmp, active)
         return active
 

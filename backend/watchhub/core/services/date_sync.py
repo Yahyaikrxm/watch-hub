@@ -16,6 +16,13 @@ from watchhub.core.services.jellyfin import JellyfinClient
 from watchhub.core.services.log_store import StructuredLogStore
 
 BASE_EPOCH = datetime(2020, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp()
+WINDOW_START_EPOCH = datetime(2015, 1, 1, 0, 0, 0, tzinfo=timezone.utc).timestamp()
+WINDOW_END_EPOCH = datetime(2020, 12, 31, 0, 0, 0, tzinfo=timezone.utc).timestamp()
+_SORT_ALPHABET = " 0123456789abcdefghijklmnopqrstuvwxyz"
+_SORT_CHAR_MAP = {ch: idx for idx, ch in enumerate(_SORT_ALPHABET)}
+_SORT_BASE = len(_SORT_ALPHABET)
+_SORT_PREFIX_LEN = 10
+_SORT_MAX_RANK = (_SORT_BASE**_SORT_PREFIX_LEN) - 1
 _LEADING_ARTICLE_RE = re.compile(r"^(?:the|a|an)\s+", re.IGNORECASE)
 _SEASON_DIR_RE = re.compile(r"^Season\s+(\d+)$", re.IGNORECASE)
 _EPISODE_FILE_RE = re.compile(r"S(\d{1,2})E(\d{1,3})", re.IGNORECASE)
@@ -34,6 +41,23 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def compute_title_timestamp(name: str) -> float:
+    """Deterministically map a title/sort-name into [2015-01-01, 2020-12-31] (A=newest, Z=oldest).
+
+    Depends strictly on the item's own sort name — never on library size or rank —
+    so adding/removing items never reshuffles timestamps of existing media.
+    """
+    norm = clean_sort_name(name)
+    rank = 0
+    for i in range(_SORT_PREFIX_LEN):
+        ch = norm[i] if i < len(norm) else " "
+        digit = _SORT_CHAR_MAP.get(ch, 0)
+        rank = (rank * _SORT_BASE) + digit
+    fraction = rank / _SORT_MAX_RANK
+    span = WINDOW_END_EPOCH - WINDOW_START_EPOCH
+    return float(int(round(WINDOW_END_EPOCH - (fraction * span))))
+
+
 def compute_episode_timestamp(base_ts: float, season: int, episode: int) -> float:
     """Compute collision-free episode timestamp supporting Season 0 and >60-episode seasons."""
     return float(base_ts) + (int(season) * 1000) + int(episode)
@@ -49,6 +73,25 @@ def _utime_if_changed(path: Path, target_ts: float) -> bool:
         return True
     except OSError:
         return False
+
+
+def stamp_path_deterministic(
+    path: Path,
+    title: str,
+    *,
+    media_type: str = "movie",
+    season: int = 0,
+    episode: int = 0,
+) -> float:
+    """Stamp a file (typically a .tmp/.part before atomic rename) with its permanent A->Z mtime."""
+    base_ts = compute_title_timestamp(title)
+    target_ts = (
+        compute_episode_timestamp(base_ts, season, episode)
+        if media_type == "tv" and (season > 0 or episode > 0)
+        else base_ts
+    )
+    _utime_if_changed(path, target_ts)
+    return target_ts
 
 
 class DateSyncService:
@@ -125,9 +168,9 @@ class DateSyncService:
         updated_files = 0
         db_updates: list[tuple[str, str, str]] = []
 
-        for idx, (_sort_key, lib_type, folder_path) in enumerate(entries):
-            # A = newest Jan 2020 timestamp; Z = earliest (BASE_EPOCH)
-            base_ts = BASE_EPOCH + ((total - idx) * 3600.0)
+        for sort_key, lib_type, folder_path in entries:
+            # Deterministic title-derived timestamp: A = late 2020 (newest), Z = 2015 (oldest)
+            base_ts = compute_title_timestamp(sort_key)
             iso_base = datetime.fromtimestamp(base_ts, tz=timezone.utc).strftime(
                 "%Y-%m-%d %H:%M:%S"
             )

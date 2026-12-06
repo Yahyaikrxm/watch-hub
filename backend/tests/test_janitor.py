@@ -11,8 +11,12 @@ import httpx
 from watchhub.config import AppSettings, SettingsRepository
 from watchhub.core.services.automation import AutomationService
 from watchhub.core.services.date_sync import (
+    DateSyncService,
+    WINDOW_END_EPOCH,
+    WINDOW_START_EPOCH,
     clean_sort_name,
     compute_episode_timestamp,
+    compute_title_timestamp,
     escape_like,
 )
 from watchhub.core.services.downloader import DownloadManager
@@ -40,6 +44,64 @@ def test_date_sync_sort_names_like_escaping_and_season_zero_spacing() -> None:
     ts_s1_e5 = compute_episode_timestamp(base, 1, 5)
     assert ts_s0_e65 < ts_s1_e5
     assert ts_s1_e5 - ts_s0_e65 == 940.0
+
+    # Deterministic A->Z title timestamps (A = newest in 2020, Z = oldest in 2015)
+    ordered_titles = [
+        "(500) Days of Summer (2009)",
+        "10 Things I Hate About You (1999)",
+        "After Hours (1985)",
+        "Blue Heron (2026)",
+        "The Dark Knight (2008)",
+        "Zodiac (2007)",
+    ]
+    stamps = [compute_title_timestamp(t) for t in ordered_titles]
+    for ts in stamps:
+        assert WINDOW_START_EPOCH <= ts <= WINDOW_END_EPOCH
+    assert stamps == sorted(stamps, reverse=True)
+    assert len(set(stamps)) == len(stamps)
+
+
+async def test_deterministic_date_sync_never_reshuffles_and_stamps_on_write(
+    settings_repo: SettingsRepository, test_settings: AppSettings
+) -> None:
+    strm_mgr = StrmManager(
+        test_settings.movies_dir,
+        test_settings.shows_dir,
+        test_settings.fast_play_public_host,
+    )
+    after_hours = strm_mgr.write_strm("movie", "After Hours", 1985, "movie_1")
+    zodiac = strm_mgr.write_strm("movie", "Zodiac", 2007, "movie_2")
+
+    # Newly written .strm files are born with their deterministic 2015..2020 mtimes
+    ah_mtime = after_hours.stat().st_mtime
+    zo_mtime = zodiac.stat().st_mtime
+    assert abs(ah_mtime - compute_title_timestamp("After Hours")) <= 1.5
+    assert abs(zo_mtime - compute_title_timestamp("Zodiac")) <= 1.5
+    assert ah_mtime > zo_mtime
+
+    async with httpx.AsyncClient() as http_client:
+        jf = JellyfinClient(http_client, "", "")
+        svc = DateSyncService(
+            movies_dir=test_settings.movies_dir,
+            shows_dir=test_settings.shows_dir,
+            jellyfin_data_dir=test_settings.jellyfin_data_dir,
+            settings_repo=settings_repo,
+            jellyfin_client=jf,
+        )
+        # Already stamped before publish -> 0 files touched
+        res1 = svc._sync_blocking()
+        assert res1["files_updated"] == 0
+
+        # Add a new movie right in the middle alphabetically
+        blue_heron = strm_mgr.write_strm("movie", "Blue Heron", 2026, "movie_3")
+        bh_mtime = blue_heron.stat().st_mtime
+        assert ah_mtime > bh_mtime > zo_mtime
+
+        # Sync touches 0 files and never shifts After Hours or Zodiac
+        res2 = svc._sync_blocking()
+        assert res2["files_updated"] == 0
+        assert after_hours.stat().st_mtime == ah_mtime
+        assert zodiac.stat().st_mtime == zo_mtime
 
 
 async def test_janitor_ignores_2020_mtime_and_purges_via_sqlite_timestamps(

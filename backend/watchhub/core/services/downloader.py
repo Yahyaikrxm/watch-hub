@@ -487,6 +487,15 @@ class DownloadManager:
                     if not temp_path.is_file():
                         raise FileNotFoundError(f"Expected partial download missing: {temp_path}")
 
+                    from watchhub.core.services.date_sync import stamp_path_deterministic
+
+                    stamp_path_deterministic(
+                        temp_path,
+                        str(unit_row["title"]),
+                        media_type=str(unit_row["media_type"]),
+                        season=int(unit_row["season"]),
+                        episode=int(unit_row["episode"]),
+                    )
                     os.replace(temp_path, dest_path)
                     Path(f"{temp_path}.aria2").unlink(missing_ok=True)
                     actual_size = dest_path.stat().st_size
