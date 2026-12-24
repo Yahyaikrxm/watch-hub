@@ -62,12 +62,13 @@ async def test_make_primary_invalidation_never_splices_old_bytes(
             await db.execute(
                 """
                 INSERT INTO fastplay_caches (
-                    info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
+                    cache_key, info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
                     content_type, remote_cdn_url, cdn_expires_at, status, cached_at, last_accessed_at
                 )
-                VALUES (?, 1, 500, 200, 100, 400, 'video/x-matroska', ?, ?, 'ready', ?, ?)
+                VALUES (?, ?, 1, 500, 200, 100, 400, 'video/x-matroska', ?, ?, 'ready', ?, ?)
                 """,
                 (
+                    h,
                     h,
                     "https://cdn.test/a" if h == HASH_A else "https://cdn.test/b",
                     now + 600,
@@ -127,12 +128,12 @@ async def test_lru_eviction_respects_active_streams(
         await db.execute(
             """
             INSERT INTO fastplay_caches (
-                info_hash, total_size, head_bytes, tail_bytes, tail_start_byte,
+                cache_key, info_hash, total_size, head_bytes, tail_bytes, tail_start_byte,
                 status, last_accessed_at
             )
-            VALUES (?, ?, ?, 0, ?, 'ready', ?)
+            VALUES (?, ?, ?, ?, 0, ?, 'ready', ?)
             """,
-            (h, sz, sz, sz, age),
+            (h, h, sz, sz, sz, age),
         )
 
     # Need 200 more bytes (1500 + 200 = 1700 > 1000): HASH_A is active -> must evict HASH_B!

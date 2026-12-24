@@ -19,6 +19,7 @@ class ActiveStreamRecord:
     source: str
     bytes_sent: int
     started_at: float
+    cache_key: str | None = None
 
 
 class FastPlayTelemetry:
@@ -44,6 +45,7 @@ class FastPlayTelemetry:
         title: str,
         info_hash: str | None,
         source: str,
+        cache_key: str | None = None,
     ) -> str:
         """Register an active GET stream and return its request_id."""
         request_id = uuid.uuid4().hex[:12]
@@ -69,6 +71,7 @@ class FastPlayTelemetry:
                 source=source,
                 bytes_sent=0,
                 started_at=now,
+                cache_key=cache_key,
             )
         return request_id
 
@@ -94,13 +97,15 @@ class FastPlayTelemetry:
             self._active_streams.pop(request_id, None)
 
     def active_info_hashes(self) -> set[str]:
-        """Return info_hashes currently being streamed (protected from LRU eviction)."""
+        """Return cache_keys and info_hashes currently being streamed (protected from LRU eviction)."""
         with self._lock:
-            return {
-                rec.info_hash
-                for rec in self._active_streams.values()
-                if rec.info_hash
-            }
+            keys: set[str] = set()
+            for rec in self._active_streams.values():
+                if rec.cache_key:
+                    keys.add(rec.cache_key)
+                if rec.info_hash:
+                    keys.add(rec.info_hash)
+            return keys
 
     def has_active_streams(self) -> bool:
         with self._lock:

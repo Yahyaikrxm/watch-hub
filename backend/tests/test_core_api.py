@@ -165,10 +165,10 @@ async def test_core_api_library_streams_make_primary_download_and_zero_secret_le
         )
         await db.execute(
             """
-            INSERT INTO fastplay_caches (info_hash, total_size, head_bytes, status, last_accessed_at)
-            VALUES (?, 1000, 100, 'ready', ?)
+            INSERT INTO fastplay_caches (cache_key, info_hash, total_size, head_bytes, status, last_accessed_at)
+            VALUES (?, ?, 1000, 100, 'ready', ?)
             """,
-            (HASH_A, time.time()),
+            (HASH_A, HASH_A, time.time()),
         )
 
         id2 = await upsert_media_item(

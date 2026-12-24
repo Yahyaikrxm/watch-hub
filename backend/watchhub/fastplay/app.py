@@ -23,6 +23,7 @@ from watchhub.db.migrations import run_migrations
 from watchhub.fastplay.cache_engine import (
     STREAM_CHUNK_SIZE,
     CacheEngine,
+    build_cache_key,
     guess_content_type,
     validate_info_hash,
 )
@@ -408,7 +409,17 @@ def create_fastplay_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        cache_row = await cache_engine.get_cache_record(info_hash)
+        is_tv = unit.get("media_type") == "tv"
+        season_arg = unit["season"] if is_tv else None
+        episode_arg = unit["episode"] if is_tv else None
+        cache_key = build_cache_key(
+            info_hash,
+            media_type="tv" if is_tv else "movie",
+            season=season_arg,
+            episode=episode_arg,
+        )
+
+        cache_row = await cache_engine.get_cache_record(cache_key)
         if (
             cache_row is None
             or int(cache_row.get("total_size") or 0) <= 0
@@ -418,8 +429,8 @@ def create_fastplay_app(
                 cache_row = await cache_engine.resolve_torbox_cdn(
                     info_hash,
                     file_id=unit.get("active_file_id"),
-                    season=unit["season"] if unit.get("media_type") == "tv" else None,
-                    episode=unit["episode"] if unit.get("media_type") == "tv" else None,
+                    season=season_arg,
+                    episode=episode_arg,
                 )
             except Exception as exc:
                 raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -437,8 +448,8 @@ def create_fastplay_app(
                 },
             )
 
-        head_file = cache_engine.head_path(info_hash)
-        tail_file = cache_engine.tail_path(info_hash)
+        head_file = cache_engine.head_path(cache_key)
+        tail_file = cache_engine.tail_path(cache_key)
         head_bytes = int(cache_row.get("head_bytes") or 0)
         tail_bytes = int(cache_row.get("tail_bytes") or 0)
         tail_start_byte = int(cache_row.get("tail_start_byte") or 0)
@@ -459,9 +470,9 @@ def create_fastplay_app(
                 info_hash,
                 file_id=unit.get("active_file_id"),
                 runtime_minutes=unit.get("eff_runtime"),
-                season=unit["season"] if unit.get("media_type") == "tv" else None,
-                episode=unit["episode"] if unit.get("media_type") == "tv" else None,
-                active_hashes=telemetry.active_info_hashes() | {info_hash},
+                season=season_arg,
+                episode=episode_arg,
+                active_hashes=telemetry.active_info_hashes() | {cache_key, info_hash},
             )
 
         plan = plan_stream_segments(
@@ -490,7 +501,7 @@ def create_fastplay_app(
         if request.method == "HEAD":
             return Response(status_code=status_code, headers=headers)
 
-        await cache_engine.touch_access(info_hash)
+        await cache_engine.touch_access(cache_key)
 
         preopened_cdn: httpx.Response | None = None
         if plan.source == "TORBOX_CDN":
@@ -516,6 +527,7 @@ def create_fastplay_app(
             title=title,
             info_hash=info_hash,
             source=plan.source,
+            cache_key=cache_key,
         )
 
         async def _stream_gen() -> AsyncIterator[bytes]:

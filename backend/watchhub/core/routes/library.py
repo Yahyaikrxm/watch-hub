@@ -69,7 +69,11 @@ async def get_library(
                MAX(u.active_audio) AS active_audio
         FROM media_items i
         LEFT JOIN media_units u ON u.media_item_id = i.id
-        LEFT JOIN fastplay_caches c ON c.info_hash = LOWER(u.active_info_hash)
+        LEFT JOIN fastplay_caches c
+          ON c.cache_key = CASE
+               WHEN i.media_type = 'tv' THEN LOWER(u.active_info_hash) || '_s' || printf('%02d', u.season) || 'e' || printf('%02d', u.episode)
+               ELSE LOWER(u.active_info_hash)
+             END
         GROUP BY i.id
         """
     )
@@ -171,7 +175,11 @@ async def _annotate_tmdb_results(
                SUM(CASE WHEN u.strm_path IS NOT NULL THEN 1 ELSE 0 END) AS strm_count
         FROM media_items i
         LEFT JOIN media_units u ON u.media_item_id = i.id
-        LEFT JOIN fastplay_caches c ON c.info_hash = LOWER(u.active_info_hash)
+        LEFT JOIN fastplay_caches c
+          ON c.cache_key = CASE
+               WHEN i.media_type = 'tv' THEN LOWER(u.active_info_hash) || '_s' || printf('%02d', u.season) || 'e' || printf('%02d', u.episode)
+               ELSE LOWER(u.active_info_hash)
+             END
         WHERE i.tmdb_id IN ({placeholders})
         GROUP BY i.id
         """,
@@ -279,7 +287,12 @@ async def get_media_details(
         SELECT u.*, c.status AS cache_status, c.head_bytes AS cache_head_bytes,
                c.tail_bytes AS cache_tail_bytes
         FROM media_units u
-        LEFT JOIN fastplay_caches c ON c.info_hash = LOWER(u.active_info_hash)
+        JOIN media_items i ON i.id = u.media_item_id
+        LEFT JOIN fastplay_caches c
+          ON c.cache_key = CASE
+               WHEN i.media_type = 'tv' THEN LOWER(u.active_info_hash) || '_s' || printf('%02d', u.season) || 'e' || printf('%02d', u.episode)
+               ELSE LOWER(u.active_info_hash)
+             END
         WHERE u.media_item_id = ?
         ORDER BY u.season ASC, u.episode ASC
         """,
@@ -356,7 +369,8 @@ async def get_tv_season_episodes(
             """
             SELECT u.*, c.status AS cache_status
             FROM media_units u
-            LEFT JOIN fastplay_caches c ON c.info_hash = LOWER(u.active_info_hash)
+            LEFT JOIN fastplay_caches c
+              ON c.cache_key = LOWER(u.active_info_hash) || '_s' || printf('%02d', u.season) || 'e' || printf('%02d', u.episode)
             WHERE u.media_item_id = ? AND u.season = ?
             """,
             (item_id, int(season_number)),

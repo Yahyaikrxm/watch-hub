@@ -6,7 +6,7 @@ import time
 
 from watchhub.db.database import Database
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 SCHEMA_V1_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -79,7 +79,8 @@ CREATE INDEX IF NOT EXISTS idx_media_units_item ON media_units(media_item_id);
 CREATE INDEX IF NOT EXISTS idx_media_units_hash ON media_units(active_info_hash);
 
 CREATE TABLE IF NOT EXISTS fastplay_caches (
-    info_hash TEXT PRIMARY KEY,
+    cache_key TEXT PRIMARY KEY,
+    info_hash TEXT NOT NULL,
     file_id INTEGER,
     total_size INTEGER NOT NULL DEFAULT 0,
     head_bytes INTEGER NOT NULL DEFAULT 0,
@@ -94,6 +95,7 @@ CREATE TABLE IF NOT EXISTS fastplay_caches (
     last_accessed_at REAL NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_fastplay_caches_info_hash ON fastplay_caches(info_hash);
 CREATE INDEX IF NOT EXISTS idx_fastplay_caches_lru ON fastplay_caches(last_accessed_at);
 CREATE INDEX IF NOT EXISTS idx_fastplay_caches_status ON fastplay_caches(status);
 
@@ -176,9 +178,60 @@ CREATE TABLE IF NOT EXISTS settings (
 """
 
 
+MIGRATION_V2_FASTPLAY_CACHE_KEY_SQL = """
+CREATE TABLE fastplay_caches_v2 (
+    cache_key TEXT PRIMARY KEY,
+    info_hash TEXT NOT NULL,
+    file_id INTEGER,
+    total_size INTEGER NOT NULL DEFAULT 0,
+    head_bytes INTEGER NOT NULL DEFAULT 0,
+    tail_bytes INTEGER NOT NULL DEFAULT 0,
+    tail_start_byte INTEGER NOT NULL DEFAULT 0,
+    content_type TEXT NOT NULL DEFAULT 'video/x-matroska',
+    remote_cdn_url TEXT,
+    cdn_expires_at REAL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'caching', 'ready', 'error')),
+    error_message TEXT,
+    cached_at REAL,
+    last_accessed_at REAL NOT NULL
+);
+
+INSERT INTO fastplay_caches_v2 (
+    cache_key, info_hash, file_id, total_size, head_bytes, tail_bytes,
+    tail_start_byte, content_type, remote_cdn_url, cdn_expires_at,
+    status, error_message, cached_at, last_accessed_at
+)
+SELECT
+    LOWER(fc.info_hash), LOWER(fc.info_hash), fc.file_id, fc.total_size,
+    fc.head_bytes, fc.tail_bytes, fc.tail_start_byte, fc.content_type,
+    fc.remote_cdn_url, fc.cdn_expires_at, fc.status, fc.error_message,
+    fc.cached_at, fc.last_accessed_at
+FROM fastplay_caches fc
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM media_units u
+    JOIN media_items i ON i.id = u.media_item_id
+    WHERE i.media_type = 'tv'
+      AND LOWER(u.active_info_hash) = LOWER(fc.info_hash)
+);
+
+DROP TABLE fastplay_caches;
+ALTER TABLE fastplay_caches_v2 RENAME TO fastplay_caches;
+CREATE INDEX IF NOT EXISTS idx_fastplay_caches_info_hash ON fastplay_caches(info_hash);
+CREATE INDEX IF NOT EXISTS idx_fastplay_caches_lru ON fastplay_caches(last_accessed_at);
+CREATE INDEX IF NOT EXISTS idx_fastplay_caches_status ON fastplay_caches(status);
+"""
+
+
 async def run_migrations(db: Database) -> int:
     """Apply database schema idempotently and return current schema version."""
     await db.executescript(SCHEMA_V1_SQL)
+
+    cols = await db.fetchall("PRAGMA table_info(fastplay_caches)")
+    col_names = {str(c["name"]) for c in cols}
+    if "cache_key" not in col_names:
+        await db.executescript(MIGRATION_V2_FASTPLAY_CACHE_KEY_SQL)
+
     row = await db.fetchone("SELECT MAX(version) AS v FROM schema_version")
     current = int(row["v"]) if row is not None and row["v"] is not None else 0
     if current < CURRENT_SCHEMA_VERSION:

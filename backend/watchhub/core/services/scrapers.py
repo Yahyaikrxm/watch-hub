@@ -402,7 +402,21 @@ def is_relevant_release(
 ) -> tuple[bool, str | None]:
     """Validate that a scraped torrent matches the requested title, year, and episode."""
     release_text = f"{parsed.release_name} {parsed.filename}".strip()
-    release_words = set(_latin_tokens(release_text))
+    title_check_text = release_text
+    if media_type == "tv":
+        # Match show title against the prefix before SxxExx / 2x07 / Season X so
+        # episode subtitles (e.g. "Platonic S02E07 The Office Party") cannot false-match.
+        first_marker_pos: int | None = None
+        for pat in (_EP_RANGE_RE, _ALT_EP_RE, _SEASON_ONLY_RE):
+            m = pat.search(release_text)
+            if m is not None and (first_marker_pos is None or m.start() < first_marker_pos):
+                first_marker_pos = m.start()
+        if first_marker_pos is not None:
+            prefix = release_text[:first_marker_pos].strip()
+            if _latin_tokens(prefix):
+                title_check_text = prefix
+
+    release_words = set(_latin_tokens(title_check_text))
 
     candidate_titles = [t for t in (title, original_title) if t]
     title_matched = False
@@ -531,12 +545,12 @@ class StreamScraper:
                 size_bytes=size_int,
                 description=f"{s.get('description') or ''} {s.get('name') or ''}",
             )
-            file_idx = s.get("fileIdx")
-            file_id = int(file_idx) if isinstance(file_idx, int) else None
+            # Never treat Stremio/Torrentio fileIdx as a TorBox file_id — TorBox
+            # assigns its own arbitrary file.id order inside season packs.
             results.append(
                 RawStreamCandidate(
                     info_hash=info_hash,
-                    file_id=file_id,
+                    file_id=None,
                     parsed=parsed,
                     source_addon=addon_name,
                 )

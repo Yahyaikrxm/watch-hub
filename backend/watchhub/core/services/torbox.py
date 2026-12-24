@@ -154,6 +154,38 @@ class TorBoxClient:
             }
         return None
 
+    async def resolve_episode_file(
+        self,
+        info_hash: str,
+        *,
+        season: int,
+        episode: int,
+    ) -> dict[str, Any] | None:
+        """Verify that info_hash on TorBox contains a video file matching (season, episode)."""
+        clean_hash = validate_info_hash(info_hash)
+        if not self.api_key:
+            return None
+
+        torrents = await self.get_my_torrents(bypass_cache=True)
+        matched = next(
+            (t for t in torrents if (t.get("hash") or "").strip().lower() == clean_hash),
+            None,
+        )
+        if matched is None:
+            return None
+
+        vf = _pick_video_file_from_torrent(
+            matched, file_id=None, season=season, episode=episode
+        )
+        if vf is None:
+            return None
+
+        return {
+            "file_id": int(vf["id"]),
+            "file_name": str(vf.get("short_name") or vf.get("name") or ""),
+            "size_bytes": int(vf.get("size") or 0),
+        }
+
     async def request_download_link(
         self,
         info_hash: str,

@@ -18,10 +18,19 @@ from watchhub.core.services.log_store import StructuredLogStore
 from watchhub.db.database import Database
 
 HASH_RE = re.compile(r"^[0-9a-fA-F]{40,64}$")
+CACHE_KEY_RE = re.compile(r"^[0-9a-fA-F]{40,64}(?:_s\d{2,}e\d{2,})?$")
 VIDEO_EXTENSIONS = (".mkv", ".mp4", ".avi", ".m4v", ".ts", ".webm")
 TORBOX_API_BASE = "https://api.torbox.app/v1/api"
 STREAM_CHUNK_SIZE = 256 * 1024
 DEFAULT_CDN_TTL_SECONDS = 1800.0
+
+_FILE_SE_RANGE_RE = re.compile(
+    r"(?<![a-z0-9])[sS]0*(\d{1,2})[\s._-]*[eE]0*(\d{1,3})"
+    r"(?:[\s._-]*[-–][\s._-]*[eE]?0*(\d{1,3})|[eE]0*(\d{1,3}))?(?![0-9])"
+)
+_FILE_ALT_SE_RE = re.compile(r"(?<![0-9])(\d{1,2})[xX]0*(\d{1,3})(?![0-9])")
+_FILE_SEASON_FOLDER_RE = re.compile(r"(?:^|[/\\])(?:season[\s._-]*0*(\d{1,2})|[sS]0*(\d{1,2}))(?:[/\\]|$)", re.IGNORECASE)
+_FILE_EP_ONLY_RE = re.compile(r"(?:(?<![a-z0-9])[eE]p?[\s._-]*0*(\d{1,3})(?![0-9])|^0*(\d{1,3})[\s._-]+)")
 
 
 def validate_info_hash(info_hash: str) -> str:
@@ -30,6 +39,28 @@ def validate_info_hash(info_hash: str) -> str:
     if not HASH_RE.fullmatch(cleaned):
         raise ValueError(f"Invalid info_hash: {info_hash!r}")
     return cleaned
+
+
+def validate_cache_key(cache_key: str) -> str:
+    """Normalize and validate a Fast-Play cache_key (info_hash or info_hash_sXXeYY)."""
+    cleaned = (cache_key or "").strip().lower()
+    if not CACHE_KEY_RE.fullmatch(cleaned):
+        raise ValueError(f"Invalid cache_key: {cache_key!r}")
+    return cleaned
+
+
+def build_cache_key(
+    info_hash: str,
+    *,
+    media_type: str = "movie",
+    season: int | None = None,
+    episode: int | None = None,
+) -> str:
+    """Return isolated cache_key: info_hash for movies, info_hash_sXXeYY for TV episodes."""
+    clean = validate_info_hash(info_hash)
+    if media_type == "tv" and season is not None and episode is not None:
+        return f"{clean}_s{int(season):02d}e{int(episode):02d}"
+    return clean
 
 
 def guess_content_type(filename: str | None) -> str:
@@ -77,6 +108,45 @@ def compute_head_tail_sizes(
     return (head_bytes, tail_bytes, tail_start_byte)
 
 
+def _extract_file_episode_markers(file_obj: dict[str, Any]) -> set[tuple[int, int]]:
+    """Extract all (season, episode) pairs referenced by a torrent file's name/path."""
+    short_name = str(file_obj.get("short_name") or "")
+    full_name = str(file_obj.get("name") or "")
+    combined = f"{full_name} {short_name}".strip()
+    markers: set[tuple[int, int]] = set()
+
+    for s_str, e1_str, e2_str, e_next_str in _FILE_SE_RANGE_RE.findall(combined):
+        s_num = int(s_str)
+        e1 = int(e1_str)
+        if e2_str:
+            e2 = int(e2_str)
+            for ep in range(min(e1, e2), min(max(e1, e2), e1 + 10) + 1):
+                markers.add((s_num, ep))
+        elif e_next_str:
+            markers.add((s_num, e1))
+            markers.add((s_num, int(e_next_str)))
+        else:
+            markers.add((s_num, e1))
+
+    for s_str, e_str in _FILE_ALT_SE_RE.findall(combined):
+        markers.add((int(s_str), int(e_str)))
+
+    if not markers:
+        # Check folder season (e.g. "Season 02/05 - Halloween.mkv" or "S02/E05.mkv")
+        season_match = _FILE_SEASON_FOLDER_RE.search(full_name)
+        base_name = Path(short_name or full_name).name
+        ep_match = _FILE_EP_ONLY_RE.search(base_name)
+        if season_match and ep_match:
+            s_num = int(season_match.group(1) or season_match.group(2))
+            e_num = int(ep_match.group(1) or ep_match.group(2))
+            markers.add((s_num, e_num))
+        elif ep_match and not season_match:
+            # Bare E05 / 05 - ... only if no other season tag is present
+            markers.add((1, int(ep_match.group(1) or ep_match.group(2))))
+
+    return markers
+
+
 def _pick_video_file_from_torrent(
     torrent: dict[str, Any],
     *,
@@ -87,11 +157,6 @@ def _pick_video_file_from_torrent(
     files = torrent.get("files") or []
     if not files:
         return None
-
-    if file_id is not None:
-        for f in files:
-            if f.get("id") == file_id:
-                return f
 
     vids = []
     for f in files:
@@ -107,20 +172,32 @@ def _pick_video_file_from_torrent(
     if season is not None and episode is not None:
         s_num = int(season)
         e_num = int(episode)
-        patterns = [
-            re.compile(rf"[sS]0*{s_num}[.\s_\-]*[eE]0*{e_num}\b"),
-            re.compile(rf"\b{s_num}x0*{e_num}\b"),
-        ]
-        if s_num == 1:
-            patterns.append(re.compile(rf"\b[eE]0*{e_num}\b"))
-        for pat in patterns:
-            matched = [
-                v
-                for v in vids
-                if pat.search(v.get("short_name") or "") or pat.search(v.get("name") or "")
-            ]
-            if matched:
-                return max(matched, key=lambda item: int(item.get("size") or 0))
+        target = (s_num, e_num)
+
+        # Only trust a supplied file_id if it actually matches (season, episode)
+        if file_id is not None:
+            for f in vids:
+                if f.get("id") == file_id:
+                    markers = _extract_file_episode_markers(f)
+                    if target in markers or (len(vids) == 1 and not markers):
+                        return f
+                    break
+
+        matched = [v for v in vids if target in _extract_file_episode_markers(v)]
+        if matched:
+            return max(matched, key=lambda item: int(item.get("size") or 0))
+
+        # Single-video torrent with no conflicting episode marker (e.g. generic filename)
+        if len(vids) == 1 and not _extract_file_episode_markers(vids[0]):
+            return vids[0]
+
+        # Multi-file pack with no matching episode: NEVER silently serve a random episode
+        return None
+
+    if file_id is not None:
+        for f in vids:
+            if f.get("id") == file_id:
+                return f
 
     return max(vids, key=lambda item: int(item.get("size") or 0))
 
@@ -164,18 +241,18 @@ class CacheEngine:
             self._hash_locks[info_hash] = lock
         return lock
 
-    def head_path(self, info_hash: str) -> Path:
-        clean = validate_info_hash(info_hash)
+    def head_path(self, cache_key: str) -> Path:
+        clean = validate_cache_key(cache_key)
         return self.cache_dir / clean / "head.bin"
 
-    def tail_path(self, info_hash: str) -> Path:
-        clean = validate_info_hash(info_hash)
+    def tail_path(self, cache_key: str) -> Path:
+        clean = validate_cache_key(cache_key)
         return self.cache_dir / clean / "tail.bin"
 
-    async def get_cache_record(self, info_hash: str) -> dict[str, Any] | None:
-        clean = validate_info_hash(info_hash)
+    async def get_cache_record(self, cache_key: str) -> dict[str, Any] | None:
+        clean = validate_cache_key(cache_key)
         row = await self.db.fetchone(
-            "SELECT * FROM fastplay_caches WHERE info_hash = ?",
+            "SELECT * FROM fastplay_caches WHERE cache_key = ?",
             (clean,),
         )
         return dict(row) if row is not None else None
@@ -289,14 +366,21 @@ class CacheEngine:
 
         now = time.time()
         expires_at = now + DEFAULT_CDN_TTL_SECONDS
+        cache_key = build_cache_key(
+            clean_hash,
+            media_type="tv" if (season is not None and episode is not None) else "movie",
+            season=season,
+            episode=episode,
+        )
         await self.db.execute(
             """
             INSERT INTO fastplay_caches (
-                info_hash, file_id, total_size, content_type,
+                cache_key, info_hash, file_id, total_size, content_type,
                 remote_cdn_url, cdn_expires_at, status, last_accessed_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-            ON CONFLICT(info_hash) DO UPDATE SET
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                info_hash = excluded.info_hash,
                 file_id = excluded.file_id,
                 total_size = CASE
                     WHEN excluded.total_size > 0 THEN excluded.total_size
@@ -308,6 +392,7 @@ class CacheEngine:
                 last_accessed_at = excluded.last_accessed_at
             """,
             (
+                cache_key,
                 clean_hash,
                 resolved_file_id,
                 total_size,
@@ -317,7 +402,7 @@ class CacheEngine:
                 now,
             ),
         )
-        record = await self.get_cache_record(clean_hash)
+        record = await self.get_cache_record(cache_key)
         assert record is not None
         return record
 
@@ -369,7 +454,7 @@ class CacheEngine:
 
         rows = await self.db.fetchall(
             """
-            SELECT info_hash FROM fastplay_caches
+            SELECT cache_key, info_hash FROM fastplay_caches
             ORDER BY last_accessed_at ASC
             """
         )
@@ -377,22 +462,23 @@ class CacheEngine:
         for row in rows:
             if current_used + needed_bytes <= quota_bytes:
                 break
+            cache_key = row["cache_key"]
             info_hash = row["info_hash"]
-            if info_hash in protected:
+            if cache_key in protected or info_hash in protected:
                 continue
-            target_dir = self.cache_dir / info_hash
+            target_dir = self.cache_dir / cache_key
             dir_bytes = self._dir_size(target_dir)
             shutil.rmtree(target_dir, ignore_errors=True)
             await self.db.execute(
-                "DELETE FROM fastplay_caches WHERE info_hash = ?",
-                (info_hash,),
+                "DELETE FROM fastplay_caches WHERE cache_key = ?",
+                (cache_key,),
             )
             current_used = max(0, current_used - dir_bytes)
-            evicted.append(info_hash)
+            evicted.append(cache_key)
             self._log(
                 "INFO",
                 "Evicted LRU Fast-Play cache entry",
-                {"info_hash": info_hash, "freed_bytes": dir_bytes},
+                {"cache_key": cache_key, "info_hash": info_hash, "freed_bytes": dir_bytes},
             )
         return evicted
 
@@ -406,12 +492,18 @@ class CacheEngine:
         episode: int | None = None,
         active_hashes: set[str] | None = None,
     ) -> dict[str, Any]:
-        """Atomically cache head.bin and tail.bin for info_hash with singleflight locking."""
+        """Atomically cache head.bin and tail.bin for cache_key with singleflight locking."""
         clean_hash = validate_info_hash(info_hash)
-        async with self._lock_for(clean_hash):
-            record = await self.get_cache_record(clean_hash)
-            h_path = self.head_path(clean_hash)
-            t_path = self.tail_path(clean_hash)
+        cache_key = build_cache_key(
+            clean_hash,
+            media_type="tv" if (season is not None and episode is not None) else "movie",
+            season=season,
+            episode=episode,
+        )
+        async with self._lock_for(cache_key):
+            record = await self.get_cache_record(cache_key)
+            h_path = self.head_path(cache_key)
+            t_path = self.tail_path(cache_key)
 
             if (
                 record is not None
@@ -445,12 +537,12 @@ class CacheEngine:
 
             await self.evict_lru_if_needed(
                 head_bytes + tail_bytes,
-                active_hashes=(active_hashes or set()) | {clean_hash},
+                active_hashes=(active_hashes or set()) | {cache_key, clean_hash},
             )
 
             await self.db.execute(
-                "UPDATE fastplay_caches SET status = 'caching', error_message = NULL WHERE info_hash = ?",
-                (clean_hash,),
+                "UPDATE fastplay_caches SET status = 'caching', error_message = NULL WHERE cache_key = ?",
+                (cache_key,),
             )
 
             try:
@@ -478,38 +570,39 @@ class CacheEngine:
                         error_message = NULL,
                         cached_at = ?,
                         last_accessed_at = ?
-                    WHERE info_hash = ?
+                    WHERE cache_key = ?
                     """,
-                    (actual_head, actual_tail, actual_tail_start, now, now, clean_hash),
+                    (actual_head, actual_tail, actual_tail_start, now, now, cache_key),
                 )
-                self._failed_cooldown.pop(clean_hash, None)
+                self._failed_cooldown.pop(cache_key, None)
                 self._log(
                     "INFO",
                     "Cached Fast-Play head/tail buffers",
                     {
+                        "cache_key": cache_key,
                         "info_hash": clean_hash,
                         "head_bytes": actual_head,
                         "tail_bytes": actual_tail,
                     },
                 )
             except Exception as exc:
-                self._failed_cooldown[clean_hash] = time.time()
+                self._failed_cooldown[cache_key] = time.time()
                 await self.db.execute(
                     """
                     UPDATE fastplay_caches
                     SET status = 'error', error_message = ?
-                    WHERE info_hash = ?
+                    WHERE cache_key = ?
                     """,
-                    (str(exc), clean_hash),
+                    (str(exc), cache_key),
                 )
                 self._log(
                     "ERROR",
                     "Fast-Play pre-caching failed",
-                    {"info_hash": clean_hash, "error": str(exc)},
+                    {"cache_key": cache_key, "info_hash": clean_hash, "error": str(exc)},
                 )
                 raise
 
-            updated = await self.get_cache_record(clean_hash)
+            updated = await self.get_cache_record(cache_key)
             assert updated is not None
             return updated
 
@@ -543,11 +636,11 @@ class CacheEngine:
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
 
-    async def touch_access(self, info_hash: str) -> None:
+    async def touch_access(self, cache_key: str) -> None:
         now = time.time()
         await self.db.execute(
-            "UPDATE fastplay_caches SET last_accessed_at = ? WHERE info_hash = ?",
-            (now, info_hash),
+            "UPDATE fastplay_caches SET last_accessed_at = ? WHERE cache_key = ?",
+            (now, cache_key),
         )
 
     async def auto_cache_once(
@@ -562,14 +655,18 @@ class CacheEngine:
 
         rows = await self.db.fetchall(
             """
-            SELECT u.active_info_hash, u.active_file_id, u.season, u.episode,
+            SELECT u.active_info_hash, u.active_file_id, u.season, u.episode, i.media_type,
                    COALESCE(u.runtime_minutes, i.runtime_minutes) AS runtime_minutes
             FROM media_units u
             JOIN media_items i ON i.id = u.media_item_id
-            LEFT JOIN fastplay_caches c ON c.info_hash = LOWER(u.active_info_hash)
+            LEFT JOIN fastplay_caches c
+              ON c.cache_key = CASE
+                   WHEN i.media_type = 'tv' THEN LOWER(u.active_info_hash) || '_s' || printf('%02d', u.season) || 'e' || printf('%02d', u.episode)
+                   ELSE LOWER(u.active_info_hash)
+                 END
             WHERE u.active_info_hash IS NOT NULL
               AND u.local_video_path IS NULL
-              AND (c.info_hash IS NULL OR c.status != 'ready')
+              AND (c.cache_key IS NULL OR c.status != 'ready')
             ORDER BY u.updated_at DESC
             """
         )
@@ -584,7 +681,16 @@ class CacheEngine:
                 clean_hash = validate_info_hash(raw_hash)
             except ValueError:
                 continue
-            last_fail = self._failed_cooldown.get(clean_hash)
+            is_tv = row["media_type"] == "tv"
+            season = int(row["season"]) if is_tv else None
+            episode = int(row["episode"]) if is_tv else None
+            cache_key = build_cache_key(
+                clean_hash,
+                media_type=row["media_type"],
+                season=season,
+                episode=episode,
+            )
+            last_fail = self._failed_cooldown.get(cache_key)
             if last_fail is not None and (now - last_fail) < 300.0:
                 continue
             try:
@@ -592,8 +698,8 @@ class CacheEngine:
                     clean_hash,
                     file_id=row["active_file_id"],
                     runtime_minutes=row["runtime_minutes"],
-                    season=row["season"] if row["episode"] > 0 else None,
-                    episode=row["episode"] if row["episode"] > 0 else None,
+                    season=season,
+                    episode=episode,
                     active_hashes=active_hashes_fn(),
                 )
                 cached_count += 1
@@ -620,7 +726,7 @@ class CacheEngine:
         count = 0
         if self.cache_dir.exists():
             for entry in self.cache_dir.iterdir():
-                if not entry.is_dir() or not HASH_RE.fullmatch(entry.name):
+                if not entry.is_dir() or not CACHE_KEY_RE.fullmatch(entry.name):
                     continue
                 head = entry / "head.bin"
                 if head.is_file():

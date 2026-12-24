@@ -80,6 +80,8 @@ class MediaFetcherService:
         only_cached = bool(scorer_cfg.get("only_cached", True))
         enforce_cached = False if (manual_override and not candidate.is_cached) else only_cached
 
+        resolved_file_id = candidate.file_id
+        resolved_size_bytes = int(candidate.size_bytes or 0)
         if self.settings.torbox_api_key.strip():
             added = await self.torbox_client.add_torrent(
                 clean_hash,
@@ -88,6 +90,19 @@ class MediaFetcherService:
             )
             if added is None:
                 raise RuntimeError(f"TorBox rejected uncached torrent {clean_hash}")
+            if str(unit_row["media_type"]) == "tv":
+                ep_file = await self.torbox_client.resolve_episode_file(
+                    clean_hash,
+                    season=int(unit_row["season"]),
+                    episode=int(unit_row["episode"]),
+                )
+                if ep_file is None:
+                    raise LookupError(
+                        f"Torrent {clean_hash} does not contain S{int(unit_row['season']):02d}E{int(unit_row['episode']):02d}"
+                    )
+                resolved_file_id = int(ep_file["file_id"])
+                if int(ep_file.get("size_bytes") or 0) > 0:
+                    resolved_size_bytes = int(ep_file["size_bytes"])
 
         parsed = parse_release(candidate.release_name)
         resolution = candidate.resolution or parsed.resolution
@@ -116,7 +131,7 @@ class MediaFetcherService:
             """
             UPDATE media_units
             SET active_info_hash = ?,
-                active_file_id = COALESCE(?, active_file_id),
+                active_file_id = ?,
                 active_release_name = ?,
                 active_size_bytes = CASE WHEN ? > 0 THEN ? ELSE active_size_bytes END,
                 active_resolution = ?,
@@ -132,10 +147,10 @@ class MediaFetcherService:
             """,
             (
                 clean_hash,
-                candidate.file_id,
+                resolved_file_id,
                 candidate.release_name,
-                int(candidate.size_bytes or 0),
-                int(candidate.size_bytes or 0),
+                resolved_size_bytes,
+                resolved_size_bytes,
                 resolution or None,
                 hdr,
                 audio,
@@ -295,7 +310,7 @@ class MediaFetcherService:
                 return None
             eligible = [best]
 
-        for cand in eligible[:3]:
+        for cand in eligible[:5]:
             try:
                 await self.select_and_install_stream(
                     int(media_unit_id), cand, manual_override=False

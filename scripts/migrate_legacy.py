@@ -986,18 +986,18 @@ async def run_migration(
                         await db.execute(
                             """
                             INSERT INTO fastplay_caches (
-                                info_hash, file_id, total_size, head_bytes, tail_bytes,
+                                cache_key, info_hash, file_id, total_size, head_bytes, tail_bytes,
                                 tail_start_byte, content_type, remote_cdn_url, cdn_expires_at,
                                 status, cached_at, last_accessed_at
-                            ) VALUES (?, NULL, ?, ?, ?, ?, ?, NULL, NULL, 'ready', ?, ?)
-                            ON CONFLICT(info_hash) DO UPDATE SET
+                            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, NULL, NULL, 'ready', ?, ?)
+                            ON CONFLICT(cache_key) DO UPDATE SET
                                 head_bytes = MAX(fastplay_caches.head_bytes, excluded.head_bytes),
                                 tail_bytes = MAX(fastplay_caches.tail_bytes, excluded.tail_bytes),
                                 total_size = MAX(fastplay_caches.total_size, excluded.total_size),
                                 status = 'ready',
                                 remote_cdn_url = NULL
                             """,
-                            (valid_hash, total_sz, head_bytes, tail_bytes, tail_start, ctype, now, now),
+                            (valid_hash, valid_hash, total_sz, head_bytes, tail_bytes, tail_start, ctype, now, now),
                         )
                         stats.caches_migrated += 1
                     except Exception:

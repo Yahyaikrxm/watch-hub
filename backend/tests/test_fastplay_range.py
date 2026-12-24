@@ -146,12 +146,12 @@ async def test_fastplay_head_tail_hybrid_cdn_refresh_and_416(
         await db.execute(
             """
             INSERT INTO fastplay_caches (
-                info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
+                cache_key, info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
                 content_type, remote_cdn_url, cdn_expires_at, status, cached_at, last_accessed_at
             )
-            VALUES (?, 1, ?, 300, 200, 800, 'video/x-matroska', 'https://cdn.test/token_1', ?, 'ready', ?, ?)
+            VALUES (?, ?, 1, ?, 300, 200, 800, 'video/x-matroska', 'https://cdn.test/token_1', ?, 'ready', ?, ?)
             """,
-            (HASH_1, len(payload), now + 600, now, now),
+            (HASH_1, HASH_1, len(payload), now + 600, now, now),
         )
 
         async with httpx.AsyncClient(
@@ -248,12 +248,12 @@ async def test_fastplay_active_streams_telemetry_during_live_read(
         await db.execute(
             """
             INSERT INTO fastplay_caches (
-                info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
+                cache_key, info_hash, file_id, total_size, head_bytes, tail_bytes, tail_start_byte,
                 content_type, remote_cdn_url, cdn_expires_at, status, last_accessed_at
             )
-            VALUES (?, 1, ?, 0, 0, 0, 'video/x-matroska', 'https://cdn.test/cdn/live', ?, 'pending', ?)
+            VALUES (?, ?, 1, ?, 0, 0, 0, 'video/x-matroska', 'https://cdn.test/cdn/live', ?, 'pending', ?)
             """,
-            (HASH_1, len(payload), now + 600, now),
+            (HASH_1, HASH_1, len(payload), now + 600, now),
         )
 
         async with httpx.AsyncClient(
